@@ -1,3 +1,5 @@
+import '../../catalogue/data/catalogue_repository.dart';
+import '../../catalogue/presentation/catalogue_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +17,7 @@ class AddProductScreen extends ConsumerStatefulWidget {
   const AddProductScreen({
     super.key,
     this.prefillBarcode,
+    this.catalogueProductId,
     this.initialMode,
     this.preselectedDeviceId,
     this.preselectedDeviceName,
@@ -23,6 +26,7 @@ class AddProductScreen extends ConsumerStatefulWidget {
   });
 
   final String? prefillBarcode;
+  final String? catalogueProductId;
   final String? initialMode;
   final String? preselectedDeviceId;
   final String? preselectedDeviceName;
@@ -36,6 +40,9 @@ class AddProductScreen extends ConsumerStatefulWidget {
 class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   int _step = 0;
   bool _submitting = false;
+  bool _catalogueLoading = false;
+  Map<String, dynamic>? _catalogueItem;
+  String? _catalogueError;
   bool _barcodeChecked = false;
   _SetupMode? _setupMode;
   Map<String, dynamic>? _session;
@@ -92,6 +99,35 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
     if (widget.prefillBarcode != null) _barcodeChecked = true;
     if (_setupMode != null) _step = 1;
+    if (widget.catalogueProductId != null) _loadCatalogue();
+  }
+
+  Future<void> _loadCatalogue() async {
+    setState(() {
+      _catalogueLoading = true;
+      _catalogueError = null;
+    });
+    try {
+      final product = await ref
+          .read(catalogueRepositoryProvider)
+          .get(widget.catalogueProductId!);
+      if (!mounted) return;
+      _name.text = product['name'] as String;
+      _category.text = product['category'] as String;
+      _bottleVolume.text = product['bottleVolumeMl'].toString();
+      _imageUrl.text = product['imageUrl'] as String? ?? '';
+      _barcode.text = (product['barcodes'] as List).first['code'] as String;
+      _liquidDensity.clear();
+      _barcodeChecked = true;
+      setState(() => _catalogueItem = product);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _catalogueError =
+            'Unable to load the shared product. Retry before configuring it.');
+      }
+    } finally {
+      if (mounted) setState(() => _catalogueLoading = false);
+    }
   }
 
   @override
@@ -249,6 +285,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
   Map<String, dynamic> _buildBasePayload() {
     return {
+      if (widget.catalogueProductId != null)
+        'catalogueProductId': widget.catalogueProductId,
       'name': _name.text.trim(),
       'category': _category.text.trim(),
       'barcode': _barcode.text.trim().isEmpty ? null : _barcode.text.trim(),
@@ -282,7 +320,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             })
           : await completeProductCalibration(dio, _session!['id'] as String);
       if (!mounted) return;
-      await _offerRegisterBottle(product);
+      if (widget.catalogueProductId != null) {
+        context.pop(product);
+      } else {
+        await _offerRegisterBottle(product);
+      }
     } on DioException catch (e) {
       _showError(_extractErrorMessage(e));
     } catch (e) {
@@ -407,6 +449,9 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
   String _extractErrorMessage(DioException error) {
     final data = error.response?.data;
+    if (data is Map && (data['detail'] ?? data['title']) is String) {
+      return (data['detail'] ?? data['title']) as String;
+    }
     if (data is Map<String, dynamic> && data['message'] is String) {
       return data['message'] as String;
     }
@@ -416,6 +461,18 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   @override
   Widget build(BuildContext context) {
     final devicesAsync = ref.watch(devicesListProvider);
+    if (_catalogueLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_catalogueError != null) {
+      return Scaffold(
+          appBar: AppBar(title: const Text('Set up library product')),
+          body: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(_catalogueError!),
+            TextButton(onPressed: _loadCatalogue, child: const Text('Retry'))
+          ])));
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Add Product')),
@@ -427,6 +484,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  if (_catalogueItem != null) ...[
+                    CatalogueImage(data: _catalogueItem!),
+                    const Text(
+                        'Shared product identity selected. Enter your business pricing and measured calibration values; these remain private to your business.'),
+                  ],
                   switch (_step) {
                     0 => _buildSetupChoice(),
                     1 => _buildDetailsStep(),
@@ -498,6 +560,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             Expanded(
               child: TextFormField(
                 controller: _barcode,
+                readOnly: widget.catalogueProductId != null,
                 decoration: const InputDecoration(
                   labelText: 'Barcode',
                   hintText: 'Scan or enter manually',
@@ -515,7 +578,9 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             IconButton.filled(
               style: IconButton.styleFrom(backgroundColor: AppColors.primary),
               icon: const Icon(Icons.camera_alt, color: Colors.white),
-              onPressed: _submitting ? null : _scanBarcode,
+              onPressed: _submitting || widget.catalogueProductId != null
+                  ? null
+                  : _scanBarcode,
               tooltip: 'Scan barcode',
             ),
             if (!_barcodeChecked && _barcode.text.isNotEmpty)
@@ -530,21 +595,25 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         _Field(
           label: 'Product name',
           controller: _name,
+          readOnly: widget.catalogueProductId != null,
           hint: 'e.g. Jack Daniel\'s',
         ),
         _Field(
           label: 'Category',
           controller: _category,
+          readOnly: widget.catalogueProductId != null,
           hint: 'e.g. Whiskey',
         ),
         _Field(
           label: 'Bottle size (ml)',
           controller: _bottleVolume,
+          readOnly: widget.catalogueProductId != null,
           hint: '700',
           numeric: true,
         ),
         TextFormField(
           controller: _imageUrl,
+          readOnly: widget.catalogueProductId != null,
           decoration: const InputDecoration(
             labelText: 'Product image URL (optional)',
             hintText: 'https://.../bottle.jpg',
@@ -1114,12 +1183,14 @@ class _Field extends StatelessWidget {
     required this.controller,
     this.hint,
     this.numeric = false,
+    this.readOnly = false,
   });
 
   final String label;
   final TextEditingController controller;
   final String? hint;
   final bool numeric;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -1131,7 +1202,9 @@ class _Field extends StatelessWidget {
           Text(label, style: AppTextStyles.label),
           const SizedBox(height: 6),
           TextFormField(
+            key: ValueKey(label),
             controller: controller,
+            readOnly: readOnly,
             decoration: InputDecoration(hintText: hint),
             keyboardType: numeric
                 ? const TextInputType.numberWithOptions(decimal: true)

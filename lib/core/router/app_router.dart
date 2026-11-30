@@ -1,3 +1,12 @@
+import '../../features/catalogue/presentation/catalogue_screen.dart';
+import '../../features/receiving/presentation/receive_stock_screen.dart';
+import '../../features/receiving/presentation/receiving_permissions_screen.dart';
+import 'package:flutter/foundation.dart';
+import '../../features/scales/bluetooth_scale_screen.dart';
+import '../../features/stocktaking/providers/monitoring_provider.dart';
+import '../../features/stocktaking/presentation/shifts_screen.dart';
+import '../../features/stocktaking/presentation/shift_detail_screen.dart';
+import '../../features/stocktaking/presentation/stock_setup_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/domain/auth_state.dart';
@@ -20,11 +29,16 @@ import '../../features/users/presentation/users_screen.dart';
 import '../widgets/main_shell.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authAsync = ref.watch(authProvider);
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authProvider, (_, __) => refresh.value++);
+  ref.listen(monitoringAccessProvider, (_, __) => refresh.value++);
+  ref.onDispose(refresh.dispose);
 
-  return GoRouter(
-    initialLocation: '/dashboard',
+  final router = GoRouter(
+    initialLocation: '/shifts',
+    refreshListenable: refresh,
     redirect: (context, state) {
+      final authAsync = ref.read(authProvider);
       final auth = authAsync.valueOrNull;
       final isAuthenticated = auth?.status == AuthStatus.authenticated;
       final isGoingToLogin = state.matchedLocation == '/login';
@@ -32,17 +46,27 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (authAsync.isLoading) return null;
 
       if (!isAuthenticated && !isGoingToLogin) return '/login';
-      if (isAuthenticated && isGoingToLogin) return '/dashboard';
+      if (isAuthenticated && isGoingToLogin) return '/shifts';
+      final access = ref.read(monitoringAccessProvider).valueOrNull;
+      if (isAuthenticated &&
+          requiresContinuous(state.matchedLocation) &&
+          access?.continuous != true) {
+        return '/shifts';
+      }
       return null;
     },
     routes: [
       GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginScreen(),
-      ),
+          path: '/inventory/catalogue',
+          builder: (context, state) => const CatalogueScreen()),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       ShellRoute(
         builder: (context, state, child) => MainShell(child: child),
         routes: [
+          GoRoute(
+            path: '/shifts',
+            builder: (context, state) => const ShiftsScreen(),
+          ),
           GoRoute(
             path: '/dashboard',
             builder: (context, state) => const DashboardScreen(),
@@ -62,9 +86,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
-        path: '/pours',
-        builder: (context, state) => const PoursScreen(),
+        path: '/shifts/:id',
+        builder: (context, state) =>
+            ShiftDetailScreen(shiftId: state.pathParameters['id']!),
       ),
+      GoRoute(
+          path: '/inventory/receive-stock',
+          builder: (context, state) => const ReceiveStockScreen()),
+      GoRoute(
+          path: '/inventory/receiving-permissions',
+          builder: (context, state) => const ReceivingPermissionsScreen()),
+      GoRoute(
+        path: '/inventory/stock-setup',
+        builder: (context, state) => const StockSetupScreen(),
+      ),
+      GoRoute(path: '/pours', builder: (context, state) => const PoursScreen()),
       GoRoute(
         path: '/alerts',
         builder: (context, state) => const AlertsScreen(),
@@ -74,6 +110,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AlertConfigScreen(),
       ),
       GoRoute(
+        path: '/devices/bluetooth-scale',
+        builder: (context, state) => const BluetoothScaleScreen(),
+      ),
+      GoRoute(
         path: '/devices/claim',
         builder: (context, state) => const ClaimCoasterScreen(),
       ),
@@ -81,15 +121,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/devices/setup',
         builder: (context, state) => const DeviceSetupScreen(),
       ),
-      GoRoute(
-        path: '/users',
-        builder: (context, state) => const UsersScreen(),
-      ),
+      GoRoute(path: '/users', builder: (context, state) => const UsersScreen()),
       GoRoute(
         path: '/inventory/add-product',
         builder: (context, state) {
           final query = state.uri.queryParameters;
           return AddProductScreen(
+            catalogueProductId: query['catalogueId'],
             prefillBarcode: query['barcode'],
             initialMode: query['mode'],
             preselectedDeviceId: query['deviceId'],
@@ -126,4 +164,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 });

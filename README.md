@@ -1,6 +1,11 @@
 # pour_metrics_mobile_app
 
-Mobile app for PourMetrics Web App
+PourMetrics operational mobile app for stock receiving, bottle setup and shift counts.
+
+See [shared liquor catalogue](docs/SHARED_CATALOGUE.md) for the supplied product library, source credits and business setup.
+
+See [QR stock receiving](docs/QR_STOCK_RECEIVING.md) for the implemented flow, venue permissions,
+receipt recovery, API integration and verification.
 
 ## Getting Started
 

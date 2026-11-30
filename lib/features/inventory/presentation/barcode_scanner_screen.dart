@@ -6,14 +6,28 @@ import '../../../core/utils/beep_player.dart';
 /// Full-screen barcode scanner. Pops with the scanned barcode string,
 /// or null if the user cancels. Includes a manual-entry fallback.
 class BarcodeScannerScreen extends StatefulWidget {
-  const BarcodeScannerScreen({super.key});
+  const BarcodeScannerScreen(
+      {super.key, this.qrOnly = false, this.title = 'Scan Barcode'});
+  final bool qrOnly;
+  final String title;
 
   @override
   State<BarcodeScannerScreen> createState() => _BarcodeScannerScreenState();
 }
 
 class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
-  final MobileScannerController _controller = MobileScannerController();
+  late final MobileScannerController _controller = MobileScannerController(
+    formats: widget.qrOnly
+        ? [BarcodeFormat.qrCode]
+        : [
+            BarcodeFormat.ean13,
+            BarcodeFormat.ean8,
+            BarcodeFormat.upcA,
+            BarcodeFormat.upcE,
+            BarcodeFormat.code128,
+            BarcodeFormat.itf14
+          ],
+  );
   bool _detected = false;
 
   @override
@@ -36,28 +50,38 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
   }
 
   Future<void> _enterManually() async {
+    _detected = true;
+    await _controller.stop();
+    if (!mounted) return;
     final ctrl = TextEditingController();
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Enter Barcode'),
+        title: Text(widget.qrOnly ? 'Enter QR identifier' : 'Enter Barcode'),
         content: TextField(
           controller: ctrl,
-          decoration: const InputDecoration(hintText: 'e.g. 5012345678901'),
-          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+              hintText: widget.qrOnly ? 'PM-…' : 'e.g. 5012345678901'),
+          keyboardType:
+              widget.qrOnly ? TextInputType.text : TextInputType.number,
           autofocus: true,
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
               child: const Text('Confirm')),
         ],
       ),
     );
-    if (result == null || result.isEmpty || !mounted) return;
+    ctrl.dispose();
+    if (!mounted) return;
+    if (result == null || result.isEmpty) {
+      _detected = false;
+      await _controller.start();
+      return;
+    }
 
     // Also beep for manual entry confirmation
     await BeepPlayer.instance.playBeep();
@@ -71,7 +95,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('Scan Barcode'),
+        title: Text(widget.title),
         actions: [
           IconButton(
             icon: const Icon(Icons.flash_on),
@@ -104,8 +128,10 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
             right: 0,
             child: Column(
               children: [
-                const Text(
-                  'Align the barcode within the frame',
+                Text(
+                  widget.qrOnly
+                      ? 'Scan the PourMetrics sticker on this bottle'
+                      : 'Align the manufacturer barcode within the frame',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: 14),
                 ),

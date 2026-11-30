@@ -1,3 +1,4 @@
+import '../../receiving/data/receiving_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,23 +42,56 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
 
   void _onFabTapped() {
     if (_tabController.index == 0) {
-      context.push('/inventory/register-bottle');
+      context.push('/inventory/receive-stock');
     } else {
-      context.push('/inventory/add-product');
+      context.push('/inventory/catalogue');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isBottlesTab = _tabController.index == 0;
+    final receiving = ref.watch(receivingAccessProvider).valueOrNull;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Inventory'),
-        actions: const [_QueueBadge()],
+        actions: [
+          IconButton(
+              icon: const Icon(Icons.menu_book_outlined),
+              tooltip: 'PourMetrics liquor library',
+              onPressed: () => context.push('/inventory/catalogue')),
+          IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh inventory and access',
+              onPressed: () {
+                ref.invalidate(receivingAccessProvider);
+                ref.read(bottlesListProvider.notifier).refresh();
+              }),
+          if (receiving?['canReceive'] == true)
+            IconButton(
+                icon: const Icon(Icons.add_box_outlined),
+                tooltip: 'Receive stock',
+                onPressed: () => context.push('/inventory/receive-stock')),
+          if (receiving?['canManagePermissions'] == true)
+            IconButton(
+                icon: const Icon(Icons.manage_accounts_outlined),
+                tooltip: 'Receiving permissions',
+                onPressed: () =>
+                    context.push('/inventory/receiving-permissions')),
+          IconButton(
+            icon: const Icon(Icons.tune),
+            tooltip: 'Stock locations and bottle tare',
+            onPressed: () => context.push('/inventory/stock-setup'),
+          ),
+          const _QueueBadge(),
+        ],
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [Tab(text: 'Bottles'), Tab(text: 'Products')],
+          tabs: const [
+            Tab(text: 'Bottles'),
+            Tab(text: 'Products'),
+          ],
           labelColor: AppColors.primaryDark,
           indicatorColor: AppColors.primaryDark,
           unselectedLabelColor: AppColors.textMuted,
@@ -77,15 +111,19 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: Icon(
-          isBottlesTab ? Icons.nfc_rounded : Icons.inventory_2_outlined,
-        ),
-        label: Text(isBottlesTab ? 'Register Bottle' : 'Add Product'),
-        onPressed: _onFabTapped,
-      ),
+      floatingActionButton: isBottlesTab && receiving?['canReceive'] != true
+          ? null
+          : FloatingActionButton.extended(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              icon: Icon(
+                isBottlesTab
+                    ? Icons.add_box_outlined
+                    : Icons.inventory_2_outlined,
+              ),
+              label: Text(isBottlesTab ? 'Receive Stock' : 'Add Product'),
+              onPressed: _onFabTapped,
+            ),
     );
   }
 }
@@ -126,8 +164,10 @@ class _BottlesTab extends ConsumerWidget {
                     ref.read(bottlesListProvider.notifier).refresh(),
                 child: filtered.isEmpty
                     ? Center(
-                        child: Text('No bottles match this view',
-                            style: AppTextStyles.caption),
+                        child: Text(
+                          'No bottles match this view',
+                          style: AppTextStyles.caption,
+                        ),
                       )
                     : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
@@ -143,7 +183,8 @@ class _BottlesTab extends ConsumerWidget {
   }
 
   List<Map<String, dynamic>> _filterBottles(
-      List<Map<String, dynamic>> bottles) {
+    List<Map<String, dynamic>> bottles,
+  ) {
     switch (filter) {
       case _BottleFilter.low:
         return bottles.where((b) {
@@ -160,8 +201,11 @@ class _BottlesTab extends ConsumerWidget {
       case _BottleFilter.onCoaster:
         // Includes table-service bottles — both are actively on a coaster.
         return bottles
-            .where((b) =>
-                b['location'] == 'OnCoaster' || b['location'] == 'TableService')
+            .where(
+              (b) =>
+                  b['location'] == 'OnCoaster' ||
+                  b['location'] == 'TableService',
+            )
             .toList();
       case _BottleFilter.all:
         return bottles;
@@ -219,7 +263,8 @@ class _BottleTile extends ConsumerWidget {
                     Row(
                       children: [
                         Expanded(
-                            child: Text(product, style: AppTextStyles.title)),
+                          child: Text(product, style: AppTextStyles.title),
+                        ),
                         if (isRetired)
                           const _StatusChip(
                             label: 'Retired',
@@ -249,14 +294,21 @@ class _BottleTile extends ConsumerWidget {
     );
   }
 
-  void _showMovementSheet(BuildContext context, WidgetRef ref, String id,
-      String location, String? coasterName) {
+  void _showMovementSheet(
+    BuildContext context,
+    WidgetRef ref,
+    String id,
+    String location,
+    String? coasterName,
+  ) {
     // OnCoaster and TableService are hardware-driven; no manual actions.
     if (location == 'OnCoaster' || location == 'TableService') {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('This bottle is hardware-tracked. Remove it from the '
-              'coaster to move it manually.'),
+          content: Text(
+            'This bottle is hardware-tracked. Remove it from the '
+            'coaster to move it manually.',
+          ),
         ),
       );
       return;
@@ -278,8 +330,9 @@ class _BottleTile extends ConsumerWidget {
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                    content: Text(e.toString()),
-                    backgroundColor: AppColors.error),
+                  content: Text(e.toString()),
+                  backgroundColor: AppColors.error,
+                ),
               );
             }
           }
@@ -295,22 +348,26 @@ class _BottleTile extends ConsumerWidget {
                   leading: const Icon(Icons.local_bar_outlined),
                   title: const Text('Move to Bar'),
                   onTap: () => run(
-                      () => notifier.moveBottleLocation(id, 'Bar'),
-                      'Moved to Bar.'),
+                    () => notifier.moveBottleLocation(id, 'Bar'),
+                    'Moved to Bar.',
+                  ),
                 ),
               if (location == 'Bar') ...[
                 ListTile(
                   leading: const Icon(Icons.inventory_2_outlined),
                   title: const Text('Move to Stockroom'),
                   onTap: () => run(
-                      () => notifier.moveBottleLocation(id, 'Stockroom'),
-                      'Moved to Stockroom.'),
+                    () => notifier.moveBottleLocation(id, 'Stockroom'),
+                    'Moved to Stockroom.',
+                  ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.sensors),
                   title: const Text('Assign to Coaster'),
-                  subtitle: const Text('Place the bottle on the coaster to '
-                      'begin tracking'),
+                  subtitle: const Text(
+                    'Place the bottle on the coaster to '
+                    'begin tracking',
+                  ),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     context.push('/inventory/bottle/$id');
@@ -323,7 +380,6 @@ class _BottleTile extends ConsumerWidget {
       },
     );
   }
-
 }
 
 class _LocationBadge extends StatelessWidget {
@@ -335,16 +391,20 @@ class _LocationBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (color, icon, label) = switch (location) {
-      'Stockroom' => (AppColors.textMuted, Icons.inventory_2_outlined, 'Stockroom'),
+      'Stockroom' => (
+          AppColors.textMuted,
+          Icons.inventory_2_outlined,
+          'Stockroom',
+        ),
       'OnCoaster' => (
           AppColors.success,
           Icons.sensors,
-          coasterName ?? 'On coaster'
+          coasterName ?? 'On coaster',
         ),
       'TableService' => (
           AppColors.warning,
           Icons.table_restaurant_outlined,
-          coasterName ?? 'Table service'
+          coasterName ?? 'Table service',
         ),
       _ => (AppColors.info, Icons.local_bar_outlined, 'At bar'),
     };
@@ -429,7 +489,8 @@ class _ProductsTab extends ConsumerWidget {
   }
 
   List<Map<String, dynamic>> _filterProducts(
-      List<Map<String, dynamic>> products) {
+    List<Map<String, dynamic>> products,
+  ) {
     switch (filter) {
       case _ProductFilter.ready:
         return products.where(_isReady).toList();
@@ -462,13 +523,18 @@ class _QueueBadge extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_upload_outlined,
-                color: AppColors.warning, size: 18),
+            const Icon(
+              Icons.cloud_upload_outlined,
+              color: AppColors.warning,
+              size: 18,
+            ),
             const SizedBox(width: 4),
             Text(
               '$count',
               style: const TextStyle(
-                  color: AppColors.warning, fontWeight: FontWeight.w700),
+                color: AppColors.warning,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),
@@ -546,8 +612,10 @@ class _ProductTile extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('\$${price.toStringAsFixed(2)}',
-                      style: AppTextStyles.amount),
+                  Text(
+                    '\$${price.toStringAsFixed(2)}',
+                    style: AppTextStyles.amount,
+                  ),
                   Text('/ shot', style: AppTextStyles.caption),
                 ],
               ),
@@ -613,10 +681,7 @@ class _StatusChip extends StatelessWidget {
         color: color.withAlpha(24),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        label,
-        style: AppTextStyles.tag.copyWith(color: color),
-      ),
+      child: Text(label, style: AppTextStyles.tag.copyWith(color: color)),
     );
   }
 }

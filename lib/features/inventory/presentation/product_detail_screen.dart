@@ -1,3 +1,4 @@
+import '../../catalogue/presentation/catalogue_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -170,8 +171,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           .get('${ApiConstants.products}/${widget.productId}'),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-              body: Center(child: PourLoadingIndicator()));
+          return const Scaffold(body: Center(child: PourLoadingIndicator()));
         }
         if (snap.hasError || snap.data == null) {
           return Scaffold(
@@ -256,6 +256,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               const SizedBox(height: 8),
               Center(child: Text(category, style: AppTextStyles.caption)),
               const SizedBox(height: 28),
+              if (d['imageUrl'] != null) CatalogueImage(data: d),
               InfoSection(title: 'Product Info', rows: [
                 if (_editing) ...[
                   EditRow(

@@ -1,0 +1,316 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../providers/monitoring_provider.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../data/stocktake_repository.dart';
+
+class ShiftsScreen extends ConsumerStatefulWidget {
+  const ShiftsScreen({super.key});
+  @override
+  ConsumerState<ShiftsScreen> createState() => _ShiftsState();
+}
+
+class _ShiftsState extends ConsumerState<ShiftsScreen> {
+  List<Map<String, dynamic>> _shifts = [], _locations = [], _devices = [];
+  String? _loadedVenue, _location, _device, _error;
+  bool _loading = false, _busy = false, _simulator = false;
+  final _name = TextEditingController();
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load(String venue) async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final repo = ref.read(stocktakeRepositoryProvider);
+      final locations = await repo.locations(venue),
+          shifts = await repo.shifts(venue),
+          devices = await repo.devices(venue);
+      final simulator = kDebugMode && await repo.simulatorAvailable();
+      if (!mounted) return;
+      setState(() {
+        _loadedVenue = venue;
+        _simulator = simulator;
+        _locations = locations;
+        _shifts = shifts;
+        _devices = devices
+            .where((d) => d['kind'] == 'Station' && d['isActive'] != false)
+            .toList();
+        _location = locations.firstOrNull?['id'] as String?;
+        _device = _devices.firstOrNull?['id'] as String?;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = stocktakeError(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _createTestStation(String venue) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(stocktakeRepositoryProvider).createTestStation(venue);
+      if (mounted) await _load(venue);
+    } catch (e) {
+      if (mounted) setState(() => _error = stocktakeError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _start() async {
+    if (_busy ||
+        _location == null ||
+        _device == null ||
+        _name.text.trim().isEmpty) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final id = await ref
+          .read(stocktakeRepositoryProvider)
+          .start(_location!, _device!, _name.text.trim());
+      if (mounted) {
+        await context.push('/shifts/$id');
+        if (mounted && _loadedVenue != null) await _load(_loadedVenue!);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = stocktakeError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final access = ref.watch(monitoringAccessProvider);
+    ref.listen(monitoringAccessProvider, (_, next) {
+      final venue = next.valueOrNull?.venueId;
+      if (venue != null && venue != _loadedVenue && !_loading) _load(venue);
+    });
+    final current = access.valueOrNull;
+    if (current?.venueId != null &&
+        current?.venueId != _loadedVenue &&
+        !_loading &&
+        _error == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_loading) _load(current!.venueId!);
+      });
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Shift stocktaking'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.inventory_2_outlined),
+            tooltip: 'Bottle setup',
+            onPressed: () => context.go('/inventory'),
+          ),
+        ],
+      ),
+      body: access.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(stocktakeError(e)),
+              TextButton(
+                onPressed: () => ref.invalidate(monitoringAccessProvider),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+        data: (a) {
+          if (a == null || !a.shift) {
+            return const Center(
+              child: Text('Shift stocktaking is unavailable for this account.'),
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: () async {
+              if (a.venueId != null) await _load(a.venueId!);
+            },
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (a.venues.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    value: a.venueId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Venue'),
+                    items: a.venues
+                        .map(
+                          (v) => DropdownMenuItem(
+                            value: v['id'] as String,
+                            child: Text('${v['name']} · ${v['plan']}'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: _busy
+                        ? null
+                        : (v) {
+                            ref.read(selectedVenueProvider.notifier).state = v;
+                          },
+                  ),
+                const SizedBox(height: 16),
+                const Text('Opening count → service → closing count'),
+                if (_error != null)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(_error!),
+                    ),
+                  ),
+                if (_loading) const LinearProgressIndicator(),
+                if (a.venueId == null)
+                  const Text('Ask an administrator to create a venue first.'),
+                if (!_loading && a.venueId == _loadedVenue) ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Start a shift',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          DropdownButtonFormField<String>(
+                            value: _location,
+                            decoration: const InputDecoration(
+                              labelText: 'Stock location',
+                            ),
+                            items: _locations
+                                .map(
+                                  (l) => DropdownMenuItem(
+                                    value: l['id'] as String,
+                                    child: Text(l['name'] as String),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: _busy
+                                ? null
+                                : (v) => setState(() => _location = v),
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            value: _device,
+                            decoration: const InputDecoration(
+                              labelText: 'Weighing station',
+                            ),
+                            items: _devices
+                                .map(
+                                  (d) => DropdownMenuItem(
+                                    value: d['id'] as String,
+                                    child: Text(d['barLocation'] as String),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: _busy
+                                ? null
+                                : (v) => setState(() => _device = v),
+                          ),
+                          if ([
+                            'Admin',
+                            'SuperAdmin',
+                          ].contains(ref.watch(authProvider).valueOrNull?.role))
+                            TextButton.icon(
+                              icon: const Icon(Icons.bluetooth_searching),
+                              label: const Text('Add Bluetooth scale'),
+                              onPressed: _busy
+                                  ? null
+                                  : () async {
+                                      await context.push(
+                                        '/devices/bluetooth-scale',
+                                      );
+                                      if (mounted && _loadedVenue != null)
+                                        await _load(_loadedVenue!);
+                                    },
+                            ),
+                          if (_devices.isEmpty)
+                            TextButton(
+                              onPressed: () => context.go('/devices'),
+                              child: const Text(
+                                'Configure a station in Devices',
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                          if (_simulator &&
+                              _devices.isEmpty &&
+                              a.venueId != null)
+                            OutlinedButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _createTestStation(a.venueId!),
+                              child: const Text(
+                                'Create development test station',
+                              ),
+                            ),
+                          TextField(
+                            controller: _name,
+                            decoration: const InputDecoration(
+                              labelText: 'Shift name',
+                            ),
+                            maxLength: 100,
+                          ),
+                          FilledButton(
+                            onPressed:
+                                _busy || _device == null || _location == null
+                                ? null
+                                : _start,
+                            child: const Text('Start opening count'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Recent shifts',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  if (_shifts.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text(
+                        'No shifts yet. Register your tagged bottles before starting.',
+                      ),
+                    ),
+                  ..._shifts.map(
+                    (s) => Card(
+                      child: ListTile(
+                        title: Text(s['name'] as String),
+                        subtitle: Text(s['status'] as String),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () async {
+                          await context.push('/shifts/${s['id']}');
+                          if (mounted && _loadedVenue != null) {
+                            await _load(_loadedVenue!);
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

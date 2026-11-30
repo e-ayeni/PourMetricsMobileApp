@@ -1,3 +1,4 @@
+import '../../stocktaking/data/stocktake_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,8 +24,14 @@ class DevicesScreen extends ConsumerWidget {
         actions: [
           if (isAdmin)
             IconButton(
+              icon: const Icon(Icons.bluetooth_searching),
+              tooltip: 'Add Bluetooth scale',
+              onPressed: () => context.push('/devices/bluetooth-scale'),
+            ),
+          if (isAdmin)
+            IconButton(
               icon: const Icon(Icons.qr_code_scanner),
-              tooltip: 'Add coaster',
+              tooltip: 'Add device',
               // Entry point for the new flow: scan QR → claim → Wi-Fi setup.
               // The old /devices/setup route still works for users mid-flow.
               onPressed: () => context.push('/devices/claim'),
@@ -51,23 +58,30 @@ class DevicesScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
                 _DeviceOverview(
-                    total: list.length, online: online, offline: offline),
+                  total: list.length,
+                  online: online,
+                  offline: offline,
+                ),
                 SizedBox(height: 20),
-                Text('Your coasters', style: AppTextStyles.title),
+                Text('Your devices', style: AppTextStyles.title),
                 SizedBox(height: 12),
                 if (list.isEmpty)
                   Padding(
                     padding: EdgeInsets.only(top: 80),
                     child: Center(
-                      child: Text('No coasters registered',
-                          style: AppTextStyles.caption),
+                      child: Text(
+                        'No devices registered',
+                        style: AppTextStyles.caption,
+                      ),
                     ),
                   )
                 else
-                  ...list.map((device) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _DeviceCard(data: device),
-                      )),
+                  ...list.map(
+                    (device) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _DeviceCard(data: device),
+                    ),
+                  ),
               ],
             ),
           );
@@ -101,12 +115,18 @@ class _DeviceOverview extends StatelessWidget {
       children: [
         Expanded(
           child: _MetricTile(
-              label: 'Total', value: '$total', color: AppColors.info),
+            label: 'Total',
+            value: '$total',
+            color: AppColors.info,
+          ),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: _MetricTile(
-              label: 'Online', value: '$online', color: AppColors.success),
+            label: 'Online',
+            value: '$online',
+            color: AppColors.success,
+          ),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -122,8 +142,11 @@ class _DeviceOverview extends StatelessWidget {
 }
 
 class _MetricTile extends StatelessWidget {
-  const _MetricTile(
-      {required this.label, required this.value, required this.color});
+  const _MetricTile({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
 
   final String label;
   final String value;
@@ -140,9 +163,14 @@ class _MetricTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(value,
-              style: TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w700, color: color)),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
           SizedBox(height: 4),
           Text(label, style: AppTextStyles.caption),
         ],
@@ -151,15 +179,16 @@ class _MetricTile extends StatelessWidget {
   }
 }
 
-class _DeviceCard extends StatelessWidget {
+class _DeviceCard extends ConsumerWidget {
   const _DeviceCard({required this.data});
 
   final Map<String, dynamic> data;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final id = data['id']?.toString() ?? '';
-    final name = data['coasterName'] as String? ??
+    final name =
+        data['coasterName'] as String? ??
         data['barLocation'] as String? ??
         'Smart Coaster';
     final venueName = data['venueName'] as String?;
@@ -168,15 +197,18 @@ class _DeviceCard extends StatelessWidget {
     final currentBottle = data['currentBottle'] as Map<String, dynamic>?;
     final currentBottleName = currentBottle?['productName'] as String?;
     final firmware = data['firmwareVersion'] as String? ?? '—';
-    final mac = data['macAddress'] as String? ?? '—';
+    final mac =
+        data['bluetoothIdentifier'] as String? ??
+        data['macAddress'] as String? ??
+        '—';
     final batteryV = (data['batteryVoltage'] as num?)?.toDouble() ?? 0;
     final online = DevicesScreen._isOnline(data);
     final batteryPct = ((batteryV - 3.0) / 0.7).clamp(0.0, 1.0);
     final batteryColor = batteryPct > 0.4
         ? AppColors.success
         : batteryPct > 0.15
-            ? AppColors.warning
-            : AppColors.error;
+        ? AppColors.warning
+        : AppColors.error;
     final lastSeenLabel = _relativeTime(data['lastSeenAt'] as String?);
 
     return Container(
@@ -188,12 +220,38 @@ class _DeviceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text('Type: ${data['kind'] ?? 'Coaster'}'),
+          if (ref.watch(authProvider).valueOrNull?.role == 'Admin' &&
+              data['bluetoothIdentifier'] == null)
+            TextButton.icon(
+              icon: const Icon(Icons.settings_input_component),
+              label: Text(
+                'Use as ${data['kind'] == 'Station' ? 'Coaster' : 'Station'}',
+              ),
+              onPressed: () async {
+                try {
+                  await ref
+                      .read(stocktakeRepositoryProvider)
+                      .deviceKind(
+                        id,
+                        data['kind'] == 'Station' ? 'Coaster' : 'Station',
+                      );
+                  ref.invalidate(devicesListProvider);
+                } catch (e) {
+                  if (context.mounted)
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(stocktakeError(e))));
+                }
+              },
+            ),
           Row(
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundColor:
-                    online ? AppColors.primaryLight : AppColors.surfaceMuted,
+                backgroundColor: online
+                    ? AppColors.primaryLight
+                    : AppColors.surfaceMuted,
                 child: Icon(
                   online ? Icons.sensors : Icons.sensors_off,
                   color: online ? AppColors.primaryDark : AppColors.textMuted,
@@ -208,7 +266,8 @@ class _DeviceCard extends StatelessWidget {
                     Text(
                       [
                         if (location != null && location.isNotEmpty) location,
-                        if (venueName != null && venueName.isNotEmpty) venueName
+                        if (venueName != null && venueName.isNotEmpty)
+                          venueName,
                       ].join(' · '),
                       style: AppTextStyles.caption,
                     ),
@@ -298,7 +357,8 @@ class _DeviceCard extends StatelessWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
-                            'Check power, Wi-Fi, and device placement for this coaster.'),
+                          'Check power, Wi-Fi, and device placement for this coaster.',
+                        ),
                       ),
                     );
                   },
@@ -345,8 +405,11 @@ class _StatusPill extends StatelessWidget {
 }
 
 class _InfoTile extends StatelessWidget {
-  const _InfoTile(
-      {required this.label, required this.value, required this.color});
+  const _InfoTile({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
 
   final String label;
   final String value;
@@ -365,9 +428,13 @@ class _InfoTile extends StatelessWidget {
         children: [
           Text(label, style: AppTextStyles.caption),
           SizedBox(height: 4),
-          Text(value,
-              style: AppTextStyles.body
-                  .copyWith(fontWeight: FontWeight.w700, color: color)),
+          Text(
+            value,
+            style: AppTextStyles.body.copyWith(
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
         ],
       ),
     );
@@ -375,8 +442,11 @@ class _InfoTile extends StatelessWidget {
 }
 
 class _ContextCard extends StatelessWidget {
-  const _ContextCard(
-      {required this.icon, required this.title, required this.subtitle});
+  const _ContextCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
 
   final IconData icon;
   final String title;
@@ -398,9 +468,12 @@ class _ContextCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: AppTextStyles.body
-                        .copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  title,
+                  style: AppTextStyles.body.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 Text(subtitle, style: AppTextStyles.caption),
               ],
             ),

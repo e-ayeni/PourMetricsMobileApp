@@ -1,3 +1,5 @@
+import '../../../core/providers/dio_provider.dart';
+import '../../auth/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -108,10 +110,49 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
     }
   }
 
+  Future<void> _issueSticker() async {
+    if (_selectedVenueId == null || !_tagCaptured) {
+      _showSnack(
+        'Choose a venue and enter the physical sticker identifier first.',
+        AppColors.error,
+      );
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      await ref
+          .read(dioProvider)
+          .post(
+            '/tags/batches',
+            data: {
+              'venueId': _selectedVenueId,
+              'batchReference':
+                  'mobile-${DateTime.now().microsecondsSinceEpoch}',
+              'notes':
+                  'Physical sticker issued during mobile bottle registration',
+              'uids': [_rfidCtrl.text.trim()],
+            },
+          );
+      if (mounted)
+        _showSnack(
+          'Sticker issued. You can now register the bottle.',
+          AppColors.success,
+        );
+    } catch (e) {
+      if (mounted)
+        _showSnack(
+          'Could not issue sticker. Check whether it is already issued to this venue.',
+          AppColors.error,
+        );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   void _showSnack(String message, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: color),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
   }
 
   @override
@@ -136,6 +177,14 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                   'Start by capturing the bottle tag. Once the RFID is known, the rest of the registration details open up.',
                   style: AppTextStyles.caption,
                 ),
+                if (ref.watch(authProvider).valueOrNull?.role == 'Admin')
+                  TextButton.icon(
+                    onPressed: _submitting ? null : _issueSticker,
+                    icon: const Icon(Icons.nfc),
+                    label: const Text(
+                      'Issue this physical sticker to the selected venue',
+                    ),
+                  ),
                 const SizedBox(height: 20),
                 _StepCard(
                   step: 'Step 1',
@@ -146,22 +195,21 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                       if (_selectedDeviceName != null)
                         _ContextCard(
                           icon: Icons.sensors,
-                          title: 'Using coaster',
+                          title: 'Using reader / station',
                           subtitle: _selectedDeviceName!,
                         )
                       else
                         devicesAsync.when(
                           loading: () => const LinearProgressIndicator(),
                           error: (_, __) => Text(
-                            'Failed to load coasters',
+                            'Failed to load readers',
                             style: AppTextStyles.caption,
                           ),
                           data: (devices) => DropdownButtonFormField<String>(
                             isExpanded: true,
                             decoration: const InputDecoration(
-                              labelText: 'Coaster (optional)',
-                              hintText:
-                                  'Choose the coaster reading this bottle',
+                              labelText: 'Reader / station (optional)',
+                              hintText: 'Choose the device reading this bottle',
                             ),
                             items: devices
                                 .map(
@@ -182,13 +230,15 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                                   );
                               setState(() {
                                 _selectedDeviceName =
-                                    match['coasterName'] as String?;
+                                    (match['coasterName'] ??
+                                            match['barLocation'])
+                                        as String?;
                                 _selectedVenueId =
                                     match['venueId']?.toString() ??
-                                        _selectedVenueId;
+                                    _selectedVenueId;
                                 _selectedVenueName =
                                     match['venueName'] as String? ??
-                                        _selectedVenueName;
+                                    _selectedVenueName;
                               });
                             },
                           ),
@@ -217,7 +267,7 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                                   child: Text(
                                     _tagCaptured
                                         ? 'RFID tag detected'
-                                        : 'Place the bottle with its RFID tag on the coaster to continue.',
+                                        : 'Read the sticker with a compatible reader or enter its identifier below.',
                                     style: AppTextStyles.label,
                                   ),
                                 ),
@@ -238,9 +288,11 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                                 _showManualTagEntry = !_showManualTagEntry;
                               }),
                               icon: const Icon(Icons.edit_outlined),
-                              label: Text(_showManualTagEntry
-                                  ? 'Hide manual entry'
-                                  : 'Enter tag manually instead'),
+                              label: Text(
+                                _showManualTagEntry
+                                    ? 'Hide manual entry'
+                                    : 'Enter tag manually instead',
+                              ),
                             ),
                             if (_showManualTagEntry) ...[
                               const SizedBox(height: 8),
@@ -253,8 +305,8 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                                 ),
                                 validator: (value) =>
                                     (value == null || value.isEmpty)
-                                        ? 'Required'
-                                        : null,
+                                    ? 'Required'
+                                    : null,
                               ),
                             ],
                           ],
@@ -292,7 +344,8 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                               const SizedBox(height: 8),
                               if (_selectedProductId != null)
                                 _SelectedChip(
-                                  label: _selectedProductName ??
+                                  label:
+                                      _selectedProductName ??
                                       _selectedProductId!,
                                   onClear: () => setState(() {
                                     _selectedProductId = null;
@@ -309,35 +362,37 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                                   ),
                                   data: (products) =>
                                       DropdownButtonFormField<String>(
-                                    decoration: const InputDecoration(
-                                      hintText: 'Select a product',
-                                    ),
-                                    items: products
-                                        .map(
-                                          (product) => DropdownMenuItem<String>(
-                                            value: product['id'] as String,
-                                            child: Text(
-                                                product['name'] as String? ??
-                                                    ''),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: (value) {
-                                      final product = products.firstWhere(
-                                        (item) => item['id'] == value,
-                                        orElse: () => {},
-                                      );
-                                      setState(() {
-                                        _selectedProductId = value;
-                                        _selectedProductName =
-                                            product['name'] as String?;
-                                      });
-                                    },
-                                  ),
+                                        decoration: const InputDecoration(
+                                          hintText: 'Select a product',
+                                        ),
+                                        items: products
+                                            .map(
+                                              (
+                                                product,
+                                              ) => DropdownMenuItem<String>(
+                                                value: product['id'] as String,
+                                                child: Text(
+                                                  product['name'] as String? ??
+                                                      '',
+                                                ),
+                                              ),
+                                            )
+                                            .toList(),
+                                        onChanged: (value) {
+                                          final product = products.firstWhere(
+                                            (item) => item['id'] == value,
+                                            orElse: () => {},
+                                          );
+                                          setState(() {
+                                            _selectedProductId = value;
+                                            _selectedProductName =
+                                                product['name'] as String?;
+                                          });
+                                        },
+                                      ),
                                 ),
                               const SizedBox(height: 20),
-                              Text('Location',
-                                  style: AppTextStyles.label),
+                              Text('Location', style: AppTextStyles.label),
                               const SizedBox(height: 8),
                               venuesAsync.when(
                                 loading: () => const LinearProgressIndicator(),
@@ -347,35 +402,38 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                                 ),
                                 data: (venues) =>
                                     DropdownButtonFormField<String>(
-                                  initialValue: _selectedVenueId,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Select a venue',
-                                  ),
-                                  items: venues
-                                      .map(
-                                        (venue) => DropdownMenuItem<String>(
-                                          value: venue['id'] as String,
-                                          child: Text(
-                                              venue['name'] as String? ?? ''),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (value) {
-                                    final venue = venues.firstWhere(
-                                      (item) => item['id'] == value,
-                                      orElse: () => {},
-                                    );
-                                    setState(() {
-                                      _selectedVenueId = value;
-                                      _selectedVenueName =
-                                          venue['name'] as String?;
-                                    });
-                                  },
-                                ),
+                                      initialValue: _selectedVenueId,
+                                      decoration: const InputDecoration(
+                                        hintText: 'Select a venue',
+                                      ),
+                                      items: venues
+                                          .map(
+                                            (venue) => DropdownMenuItem<String>(
+                                              value: venue['id'] as String,
+                                              child: Text(
+                                                venue['name'] as String? ?? '',
+                                              ),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: (value) {
+                                        final venue = venues.firstWhere(
+                                          (item) => item['id'] == value,
+                                          orElse: () => {},
+                                        );
+                                        setState(() {
+                                          _selectedVenueId = value;
+                                          _selectedVenueName =
+                                              venue['name'] as String?;
+                                        });
+                                      },
+                                    ),
                               ),
                               const SizedBox(height: 20),
-                              Text('Where is this bottle?',
-                                  style: AppTextStyles.label),
+                              Text(
+                                'Where is this bottle?',
+                                style: AppTextStyles.label,
+                              ),
                               const SizedBox(height: 8),
                               SegmentedButton<String>(
                                 segments: const [
@@ -392,7 +450,8 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                                 ],
                                 selected: {_selectedLocation},
                                 onSelectionChanged: (selection) => setState(
-                                    () => _selectedLocation = selection.first),
+                                  () => _selectedLocation = selection.first,
+                                ),
                               ),
                               const SizedBox(height: 24),
                               _ReviewCard(
@@ -417,8 +476,9 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed:
-                            _submitting || !_tagCaptured ? null : _submit,
+                        onPressed: _submitting || !_tagCaptured
+                            ? null
+                            : _submit,
                         child: _submitting
                             ? const SizedBox(
                                 height: 22,
@@ -478,11 +538,7 @@ class _StepCard extends StatelessWidget {
 }
 
 class _WaitingCard extends StatelessWidget {
-  const _WaitingCard({
-    super.key,
-    this.venueName,
-    this.deviceName,
-  });
+  const _WaitingCard({super.key, this.venueName, this.deviceName});
 
   final String? venueName;
   final String? deviceName;
@@ -630,10 +686,7 @@ class _ReviewRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          SizedBox(
-            width: 72,
-            child: Text(label, style: AppTextStyles.caption),
-          ),
+          SizedBox(width: 72, child: Text(label, style: AppTextStyles.caption)),
           Expanded(child: Text(value, style: AppTextStyles.label)),
         ],
       ),

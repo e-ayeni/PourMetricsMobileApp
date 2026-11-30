@@ -22,7 +22,7 @@ class ApiConstants {
   static const String productCalibrationSessions =
       '/products/calibration-sessions';
   static const String bottles = '/bottles';
-  static const String pourEvents = '/pour-events';
+  static const String pourEvents = '/pours';
   static const String alerts = '/alerts';
   static const String analytics = '/analytics';
   static const String reports = '/reports';

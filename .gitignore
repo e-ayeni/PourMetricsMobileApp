@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local LeFu application credentials and device configuration
+/lefu.local.json
+
+# Developer-machine HarmonyOS SDK path
+/vendor/pp_bluetooth_kit_flutter/ohos/local.properties
