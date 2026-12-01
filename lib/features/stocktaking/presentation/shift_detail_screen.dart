@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../data/stocktake_repository.dart';
+import '../data/offline_count_sync.dart';
 import '../data/sales_csv.dart';
 import '../../scales/bluetooth_count_panel.dart';
 
@@ -67,7 +68,9 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     if (_fetching) return;
     _fetching = true;
     try {
-      final data = await _repo.detail(widget.shiftId);
+      final data = await ref
+          .read(offlineCountSyncProvider)
+          .overlay(await _repo.detail(widget.shiftId));
       if (setup) {
         final venue = object(data['shift'])['venueId'] as String;
         _products = await _repo.products();
@@ -148,9 +151,8 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     String title,
     List<(String, String)> fields,
   ) async {
-    final controls = fields
-        .map((f) => TextEditingController(text: f.$2))
-        .toList();
+    final controls =
+        fields.map((f) => TextEditingController(text: f.$2)).toList();
     final result = await showDialog<List<String>>(
       context: context,
       builder: (c) => AlertDialog(
@@ -239,6 +241,17 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
   }
 
   Future<void> _finalise(Map<String, dynamic> session) async {
+    final sync = ref.read(offlineCountSyncProvider);
+    await sync.sync();
+    if (await sync.hasUnsettled(session['id'] as String)) {
+      if (mounted)
+        setState(
+          () => _error =
+              'Finish removal and reconnect to reconcile all accepted readings before finalising.',
+        );
+      return;
+    }
+
     final entries = objects(session['entries']);
     if (!await _confirm(
       'Finalise ${session['stage']} count?',
@@ -331,20 +344,19 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                 DropdownButtonFormField<String>(
                   value: kind,
                   decoration: const InputDecoration(labelText: 'Type'),
-                  items:
-                      [
-                            'Sale',
-                            'Refund',
-                            'Inbound',
-                            'Outbound',
-                            'Waste',
-                            'Comp',
-                            'Breakage',
-                          ]
-                          .map(
-                            (v) => DropdownMenuItem(value: v, child: Text(v)),
-                          )
-                          .toList(),
+                  items: [
+                    'Sale',
+                    'Refund',
+                    'Inbound',
+                    'Outbound',
+                    'Waste',
+                    'Comp',
+                    'Breakage',
+                  ]
+                      .map(
+                        (v) => DropdownMenuItem(value: v, child: Text(v)),
+                      )
+                      .toList(),
                   onChanged: (v) => set(() {
                     kind = v!;
                     bottle = null;
@@ -431,8 +443,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   'quantityMl': qty,
                   'reason': reason.text.trim(),
                   'reference': reference.text.trim(),
-                  'effectiveAt':
-                      _data!['tradingEndedAt'] ??
+                  'effectiveAt': _data!['tradingEndedAt'] ??
                       DateTime.now().toUtc().toIso8601String(),
                 });
               },
@@ -538,7 +549,9 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         .toList();
     final bottles = (await _repo.bottles(
       _shift['venueId'] as String,
-    )).where((b) => b['stockLocationId'] == _shift['locationId']).toList();
+    ))
+        .where((b) => b['stockLocationId'] == _shift['locationId'])
+        .toList();
     if (!mounted) return;
     if (shifts.isEmpty || bottles.isEmpty) {
       setState(
@@ -653,9 +666,8 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     if (!mounted) return;
     await _run(() async {
       final bottles = await _repo.bottles(_shift['venueId'] as String);
-      final bottle = bottles
-          .where((b) => b['rfidTag'] == candidate['tag'])
-          .firstOrNull;
+      final bottle =
+          bottles.where((b) => b['rfidTag'] == candidate['tag']).firstOrNull;
       if (bottle == null) {
         throw StateError(
           'Register the issued sticker and bottle before continuing.',
@@ -847,9 +859,8 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         candidate = object(session['candidate']),
         state = candidate['state'] as String;
     final allCounted = entries.every((e) => e['quantityMl'] != null);
-    final station = _stations
-        .where((d) => d['id'] == session['deviceId'])
-        .firstOrNull;
+    final station =
+        _stations.where((d) => d['id'] == session['deviceId']).firstOrNull;
     final bluetoothIdentifier = station?['bluetoothIdentifier'] as String?;
     return [
       const SizedBox(height: 16),
@@ -857,71 +868,78 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         '${session['stage']} count · ${entries.where((e) => e['quantityMl'] != null).length} / ${entries.length}',
         style: Theme.of(context).textTheme.titleLarge,
       ),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(switch (state) {
-                'Idle' => 'Place the next tagged bottle on the station',
-                'ReadyToAccept' => 'Stable reading ready',
-                'AcceptedAwaitingRemoval' => 'Accepted — remove the bottle',
-                _ => 'Waiting for a stable, identified reading',
-              }),
-              if (candidate['productName'] != null)
-                Text(candidate['productName'] as String),
-              if (candidate['tag'] != null) Text('RFID: ${candidate['tag']}'),
-              if (candidate['weightG'] != null)
-                Text(
-                  '${(candidate['weightG'] as num).toStringAsFixed(1)} g',
-                  style: Theme.of(context).textTheme.headlineSmall,
+      if (bluetoothIdentifier == null)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(switch (state) {
+                  'Idle' => 'Place the next tagged bottle on the station',
+                  'ReadyToAccept' => 'Stable reading ready',
+                  'AcceptedAwaitingRemoval' => 'Accepted — remove the bottle',
+                  _ => 'Waiting for a stable, identified reading',
+                }),
+                if (candidate['productName'] != null)
+                  Text(candidate['productName'] as String),
+                if (candidate['tag'] != null) Text('RFID: ${candidate['tag']}'),
+                if (candidate['weightG'] != null)
+                  Text(
+                    '${(candidate['weightG'] as num).toStringAsFixed(1)} g',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                if (candidate['quantityMl'] != null)
+                  Text(
+                    'Estimated remaining: ${(candidate['quantityMl'] as num).toStringAsFixed(1)} ml',
+                  ),
+                if (candidate['issue'] != null)
+                  Text(candidate['issue'] as String),
+                if (state == 'ReadyToAccept' && bluetoothIdentifier == null)
+                  FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _run(
+                              () => _repo.command(
+                                'sessions/${session['id']}/accept',
+                                {'placementId': candidate['placementId']},
+                              ),
+                            ),
+                    child: const Text('Accept & Next'),
+                  ),
+                OutlinedButton(
+                  onPressed:
+                      !_busy && state == 'Idle' ? () => _manual(session) : null,
+                  child: const Text('Enter an explained manual scale reading'),
                 ),
-              if (candidate['quantityMl'] != null)
-                Text(
-                  'Estimated remaining: ${(candidate['quantityMl'] as num).toStringAsFixed(1)} ml',
+                if (state == 'UnknownTag' && candidate['tag'] != null)
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _registerCandidate(session, candidate),
+                    child: const Text('Register this bottle'),
+                  ),
+                const Text(
+                  'Bottle tare and liquid density determine the estimate. Real hardware accuracy must be validated.',
                 ),
-              if (candidate['issue'] != null)
-                Text(candidate['issue'] as String),
-              if (state == 'ReadyToAccept' && bluetoothIdentifier == null)
-                FilledButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _run(
-                          () => _repo.command(
-                            'sessions/${session['id']}/accept',
-                            {'placementId': candidate['placementId']},
-                          ),
-                        ),
-                  child: const Text('Accept & Next'),
-                ),
-              OutlinedButton(
-                onPressed: !_busy && state == 'Idle'
-                    ? () => _manual(session)
-                    : null,
-                child: const Text('Enter an explained manual scale reading'),
-              ),
-              if (state == 'UnknownTag' && candidate['tag'] != null)
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _registerCandidate(session, candidate),
-                  child: const Text('Register this bottle'),
-                ),
-              const Text(
-                'Bottle tare and liquid density determine the estimate. Real hardware accuracy must be validated.',
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       if (bluetoothIdentifier != null)
         BluetoothCountPanel(
           key: ValueKey(session['id']),
           session: session,
           identifier: bluetoothIdentifier,
           paused: _busy,
-          onRefresh: _load,
+          onRefresh: () async {
+            if (_data != null) {
+              final data =
+                  await ref.read(offlineCountSyncProvider).overlay(_data!);
+              if (mounted) setState(() => _data = data);
+            }
+            unawaited(_load());
+          },
         ),
       if (kDebugMode && _data!['simulatorAvailable'] == true)
         ExpansionTile(
@@ -937,18 +955,17 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
               onPressed: _busy || candidate['placementId'] == null
                   ? null
                   : () => _run(
-                      () =>
-                          _repo.command('sessions/${session['id']}/simulate', {
-                            'placementId': candidate['placementId'],
-                            'eventId': newStocktakeId(),
-                            'tag': null,
-                            'weightG': 0,
-                            'measuredAt': DateTime.now()
-                                .toUtc()
-                                .toIso8601String(),
-                            'removed': true,
-                          }),
-                    ),
+                        () => _repo
+                            .command('sessions/${session['id']}/simulate', {
+                          'placementId': candidate['placementId'],
+                          'eventId': newStocktakeId(),
+                          'tag': null,
+                          'weightG': 0,
+                          'measuredAt':
+                              DateTime.now().toUtc().toIso8601String(),
+                          'removed': true,
+                        }),
+                      ),
               child: const Text('Remove simulated bottle'),
             ),
           ],
@@ -958,7 +975,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
           child: ListTile(
             title: Text(e['productName'] as String),
             subtitle: Text(
-              '${e['tag']}\n${e['quantityMl'] ?? 'Not counted'}${e['quantityMl'] != null ? ' ml · ${e['source']}' : ''}${e['exceptionReason'] != null ? '\n${e['exceptionReason']}' : ''}',
+              '${e['tag']}\n${e['quantityMl'] ?? 'Not counted'}${e['quantityMl'] != null ? ' ml · ${e['source'] == 'MobileBluetoothOffline' ? 'QR scale reading' : e['source']}' : ''}${e['exceptionReason'] != null ? '\n${e['exceptionReason']}' : ''}',
             ),
             isThreeLine: true,
             trailing: PopupMenuButton<String>(

@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 ///   - pending_mutations: ordered queue of offline write operations
 class AppDatabase {
   AppDatabase._();
+  AppDatabase.forTesting(Database database) : _db = database;
   static final AppDatabase instance = AppDatabase._();
 
   Database? _db;
@@ -22,6 +23,9 @@ class AppDatabase {
     return openDatabase(
       path,
       version: 1,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA synchronous = FULL');
+      },
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE response_cache (
@@ -73,8 +77,7 @@ class AppDatabase {
 
   Future<void> cacheDelete(String key) async {
     final db = await _database;
-    await db.delete('response_cache',
-        where: 'cache_key = ?', whereArgs: [key]);
+    await db.delete('response_cache', where: 'cache_key = ?', whereArgs: [key]);
   }
 
   // ── Pending mutations ─────────────────────────────────────────────────────

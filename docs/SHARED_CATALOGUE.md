@@ -92,3 +92,10 @@ Hennessy 1000 ml and Smirnoff 700 ml require better source photographs for profe
 No pilot image has been published or substituted into existing catalogue/business snapshots.
 
 Validation: 33 Flutter tests pass; focused analysis of CatalogueImage and its tests reports no issues.
+
+## QR count follow-through (30 November 2026)
+
+Received bottle QR labels now identify bottles in Bluetooth opening/closing counts. Product barcode
+lookup is still a receiving/setup operation; counting scans the individual PourMetrics sticker.
+Prepared counts support local stable acceptance, durable retries and background reconciliation.
+See [SCALE_TESTING.md](SCALE_TESTING.md) for setup, temporary debug credentials and physical validation.

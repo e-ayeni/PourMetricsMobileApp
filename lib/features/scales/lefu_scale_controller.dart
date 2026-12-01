@@ -10,6 +10,7 @@ import 'lefu_configuration.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_bluetooth_kit_manager.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_egg.dart';
 import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_fish.dart';
+import 'package:pp_bluetooth_kit_flutter/ble/pp_peripheral_hamburger.dart';
 import 'package:pp_bluetooth_kit_flutter/channel/pp_bluetooth_kit_flutter_platform_interface.dart';
 import 'package:pp_bluetooth_kit_flutter/enums/pp_scale_enums.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_body_base_model.dart';
@@ -62,11 +63,18 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
   ScaleDevice? connectedDevice;
   ScaleReading? lastReading;
   String? error;
+  String? scanStatus;
   bool scanning = false, connecting = false;
   bool _initialized = false, _disposed = false;
   int _connectionGeneration = 0, _scanGeneration = 0;
   Timer? _scanTimeout, _connectionTimeout;
   PPDeviceModel? _connectedModel;
+  Timer? _broadcastRefresh;
+  Future<void> _transportCleanup = Future<void>.value();
+  bool get usesBroadcast =>
+      _connectedModel?.getDevicePeripheralType() ==
+      PPDevicePeripheralType.hamburger;
+  bool get supportsRemoteZero => !usesBroadcast;
   bool get connected => connectedDevice != null && !connecting;
 
   LefuScaleController({
@@ -87,8 +95,12 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
         ].contains(defaultTargetPlatform)) {
       throw StateError('Bluetooth scales require the Android or iPhone app.');
     }
-    final configuration = await _loadConfiguration();
+    final configuration = await _loadConfiguration().timeout(
+      const Duration(seconds: 15),
+    );
     if (_disposed || !scanning || generation != _scanGeneration) return;
+    scanStatus = 'Initialising Bluetooth scale…';
+    _changed();
     PPBluetoothKitLogger.addListener(isDebug: false, callBack: (_) {});
     await PPBluetoothKitFlutterPlatform.instance
         .initSDK(
@@ -125,12 +137,17 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
     final generation = ++_scanGeneration;
     error = null;
     scanning = true;
+    scanStatus = 'Loading scale configuration…';
     _devices.clear();
     _changed();
     try {
+      await _transportCleanup;
+      if (_disposed || !scanning || generation != _scanGeneration) return;
       await _initialize(generation);
       if (_disposed || !scanning || generation != _scanGeneration) return;
       if (defaultTargetPlatform == TargetPlatform.android) {
+        scanStatus = 'Checking nearby-device permissions…';
+        _changed();
         // Android ignores permissions that are inapplicable to its OS version.
         final permissions = await [
           Permission.bluetoothScan,
@@ -151,6 +168,8 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
       if (_disposed || !scanning || generation != _scanGeneration) return;
+      scanStatus = 'Searching for nearby scales…';
+      _changed();
       await PPBluetoothKitManager.startScan((device) {
         if (_disposed ||
             !scanning ||
@@ -171,6 +190,8 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
       if (_disposed || generation != _scanGeneration) return;
       error = e is StateError
           ? e.message.toString()
+          : e is TimeoutException
+          ? 'Scale setup timed out. Check your internet connection and try again.'
           : 'Could not scan for scales. Check Bluetooth and permissions.';
       await stopScan();
     }
@@ -180,6 +201,7 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
     _scanGeneration++;
     _scanTimeout?.cancel();
     scanning = false;
+    scanStatus = null;
     if (_initialized) {
       try {
         await PPBluetoothKitManager.stopScan();
@@ -196,7 +218,11 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> connect(String id) async {
     final model = _devices[id];
-    if (model == null || connecting) return;
+    if (model == null || connecting || connected) return;
+    if (model.getDevicePeripheralType() == PPDevicePeripheralType.hamburger) {
+      await _connectBroadcast(model);
+      return;
+    }
     if (![
       PPDevicePeripheralType.egg,
       PPDevicePeripheralType.fish,
@@ -248,6 +274,66 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  // Hamburger is a receive-only broadcast scale. Keep the native search alive:
+  // stopping it after selection would also stop all weight observations.
+  Future<void> _connectBroadcast(PPDeviceModel model) async {
+    final wasScanning = scanning;
+    _scanGeneration++;
+    _scanTimeout?.cancel();
+    scanning = false;
+    scanStatus = null;
+    connecting = true;
+    error = null;
+    lastReading = null;
+    _connectedModel = model;
+    connectedDevice = ScaleDevice(
+      model.deviceMac!.trim().toUpperCase(),
+      model.deviceName ?? 'LeFu scale',
+    );
+    final generation = ++_connectionGeneration;
+    _changed();
+    try {
+      final subscribed = await PPPeripheralHamburger.receiveDeviceData(
+        model,
+      ).timeout(const Duration(seconds: 10));
+      if (_disposed || generation != _connectionGeneration) return;
+      if (!subscribed) throw StateError('Could not receive scale broadcasts.');
+      if (!wasScanning) {
+        await PPBluetoothKitManager.startScan((_) {});
+        if (_disposed || generation != _connectionGeneration) return;
+      }
+      connecting = false;
+      // The Android SDK search expires after five minutes. Renew before expiry.
+      _broadcastRefresh = Timer.periodic(
+        const Duration(minutes: 4),
+        (_) => unawaited(_renewBroadcastSearch(generation)),
+      );
+      _changed();
+    } catch (_) {
+      if (_disposed || generation != _connectionGeneration) return;
+      disconnect();
+      error =
+          'Could not receive scale broadcasts. Wake the scale and try again.';
+      _changed();
+    }
+  }
+
+  Future<void> _renewBroadcastSearch(int generation) async {
+    if (_disposed || generation != _connectionGeneration || !usesBroadcast) {
+      return;
+    }
+    try {
+      await PPBluetoothKitManager.stopScan();
+      if (_disposed || generation != _connectionGeneration) return;
+      await PPBluetoothKitManager.startScan((_) {});
+    } catch (_) {
+      if (_disposed || generation != _connectionGeneration) return;
+      disconnect();
+      error = 'Scale search stopped. Reconnect before continuing.';
+      _changed();
+    }
+  }
+
   Future<void> _setGrams(PPDeviceModel model, int generation) async {
     try {
       final result = await (switch (model.getDevicePeripheralType()) {
@@ -282,6 +368,11 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     try {
+      if (usesBroadcast && data.unit != PPUnitType.UnitG) {
+        throw StateError(
+          'Use the scale unit button to select g (grams). Readings in other units cannot be accepted.',
+        );
+      }
       final grams = kitchenGrams(
         data.weight,
         device.deviceAccuracyType,
@@ -305,6 +396,13 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> zero() async {
     if (!connected) return;
+    if (!supportsRemoteZero) {
+      lastReading = null;
+      error =
+          'Remove all bottles and use the scale button to zero the empty platform. Wait for a fresh 0 g reading.';
+      _changed();
+      return;
+    }
     try {
       final result = await (switch (_connectedModel!
           .getDevicePeripheralType()) {
@@ -326,18 +424,30 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
     _connectionGeneration++;
     _connectionTimeout?.cancel();
     _scanTimeout?.cancel();
+    _broadcastRefresh?.cancel();
+    final broadcastModel = usesBroadcast ? _connectedModel : null;
     scanning = false;
+    scanStatus = null;
     connecting = false;
     connectedDevice = null;
     _connectedModel = null;
     lastReading = null;
     if (_initialized) {
-      unawaited(PPBluetoothKitManager.stopScan().catchError((Object _) {}));
-      unawaited(
-        PPBluetoothKitFlutterPlatform.instance.disconnect().catchError(
-          (Object _) {},
-        ),
-      );
+      _transportCleanup = _transportCleanup.then((_) async {
+        if (broadcastModel != null) {
+          try {
+            await PPPeripheralHamburger.unReceiveDeviceData(
+              broadcastModel,
+            ).timeout(const Duration(seconds: 2));
+          } catch (_) {}
+        }
+        try {
+          await PPBluetoothKitManager.stopScan();
+        } catch (_) {}
+        try {
+          await PPBluetoothKitFlutterPlatform.instance.disconnect();
+        } catch (_) {}
+      });
     }
     _changed();
   }
@@ -374,7 +484,7 @@ final lefuScaleProvider = ChangeNotifierProvider.autoDispose((ref) {
           'Select a venue with shift counting before connecting your scale.',
         );
       }
-      return fetchLefuConfiguration(ref.read(dioProvider), venueId);
+      return loadLefuConfiguration(ref.read(dioProvider), venueId);
     },
   );
 });

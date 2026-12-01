@@ -1,3 +1,4 @@
+import 'features/auth/presentation/session_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -24,9 +25,11 @@ void main() async {
     debugPrint('[Startup] Firebase not configured; notifications disabled: $e');
   }
 
-  runApp(ProviderScope(
-    child: PourMetricsApp(notificationsReady: notificationsReady),
-  ));
+  runApp(
+    ProviderScope(
+      child: PourMetricsApp(notificationsReady: notificationsReady),
+    ),
+  );
 }
 
 class PourMetricsApp extends ConsumerStatefulWidget {
@@ -53,6 +56,8 @@ class _PourMetricsAppState extends ConsumerState<PourMetricsApp> {
     final router = ref.watch(routerProvider);
     return MaterialApp.router(
       title: 'PourMetrics',
+      builder: (context, child) =>
+          SessionGuard(child: child ?? const SizedBox.shrink()),
       theme: AppTheme.light,
       routerConfig: router,
       debugShowCheckedModeBanner: false,

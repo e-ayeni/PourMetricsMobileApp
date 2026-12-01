@@ -1,7 +1,14 @@
+import 'dart:convert';
+import '../../features/auth/domain/session_policy.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class SecureStorage {
-  SecureStorage._() : _storage = const FlutterSecureStorage();
+  SecureStorage._()
+    : _storage = const FlutterSecureStorage(
+        iOptions: IOSOptions(
+          accessibility: KeychainAccessibility.unlocked_this_device,
+        ),
+      );
   static final SecureStorage instance = SecureStorage._();
 
   final FlutterSecureStorage _storage;
@@ -22,6 +29,33 @@ class SecureStorage {
     ]);
   }
 
+  Future<void> saveSession(Map<String, dynamic> data) async {
+    SessionPolicy.instance.apply(data);
+    await _storage.write(
+      key: 'session_limits',
+      value: jsonEncode(SessionPolicy.instance.snapshot),
+    );
+  }
+
+  Future<void> persistSessionActivity() => _storage.write(
+    key: 'session_limits',
+    value: jsonEncode(SessionPolicy.instance.snapshot),
+  );
+
+  Future<bool> restoreSession() async {
+    try {
+      final raw = await _storage.read(key: 'session_limits');
+      if (raw == null) return false;
+      SessionPolicy.instance.apply(
+        Map<String, dynamic>.from(jsonDecode(raw) as Map),
+        restored: true,
+      );
+      return SessionPolicy.instance.active;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<String?> getAccessToken() => _storage.read(key: _accessTokenKey);
   Future<String?> getRefreshToken() => _storage.read(key: _refreshTokenKey);
   Future<String?> getRole() => _storage.read(key: _roleKey);
@@ -39,8 +73,13 @@ class SecureStorage {
     await _storage.write(key: _accessTokenKey, value: token);
   }
 
+  Future<String?> readScaleSecret(String key) => _storage.read(key: key);
+  Future<void> writeScaleSecret(String key, String value) =>
+      _storage.write(key: key, value: value);
+
   Future<void> clear() async {
     _cachedRole = null;
+    SessionPolicy.instance.clear();
     await _storage.deleteAll();
   }
 }

@@ -5,11 +5,7 @@ class AuthState {
   final String? role;
   final String? error;
 
-  const AuthState({
-    this.status = AuthStatus.unknown,
-    this.role,
-    this.error,
-  });
+  const AuthState({this.status = AuthStatus.unknown, this.role, this.error});
 
   bool get isAuthenticated => status == AuthStatus.authenticated;
 

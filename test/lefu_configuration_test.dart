@@ -7,6 +7,7 @@ import 'package:pour_metrics_mobile_app/features/scales/lefu_configuration.dart'
 class ConfigurationAdapter implements HttpClientAdapter {
   final requests = <RequestOptions>[];
   int status = 200;
+  bool offline = false;
   dynamic payload = {
     'appKey': 'sdk-key',
     'appSecret': 'sdk-secret',
@@ -19,6 +20,9 @@ class ConfigurationAdapter implements HttpClientAdapter {
     Future<void>? cancel,
   ) async {
     requests.add(request);
+    if (offline)
+      throw DioException(
+          requestOptions: request, type: DioExceptionType.connectionError);
     return ResponseBody.fromString(
       jsonEncode(payload),
       status,
@@ -90,4 +94,30 @@ void main() {
       }
     },
   );
+  test(
+      'cached SDK configuration is only a network fallback, never an authorization bypass',
+      () async {
+    final adapter = ConfigurationAdapter()..offline = true;
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.test/api/v1'))
+      ..httpClientAdapter = adapter;
+    var reads = 0;
+    Future<LefuConfiguration?> cached() async {
+      reads++;
+      return const LefuConfiguration(
+          appKey: 'cached-key',
+          appSecret: 'cached-secret',
+          configContent: 'cached-config');
+    }
+
+    final result =
+        await fetchLefuConfiguration(dio, 'venue', offlineFallback: cached);
+    expect(result.appKey, 'cached-key');
+    expect(reads, 1);
+    adapter.offline = false;
+    adapter.status = 403;
+    await expectLater(
+        fetchLefuConfiguration(dio, 'venue', offlineFallback: cached),
+        throwsStateError);
+    expect(reads, 1);
+  });
 }

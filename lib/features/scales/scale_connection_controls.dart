@@ -10,9 +10,21 @@ class ScaleConnectionControls extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (scale.error != null) Text(scale.error!),
+        if (scale.error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              scale.error!,
+              semanticsLabel: scale.error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         if (scale.connected) ...[
           Text('Connected to ${scale.connectedDevice!.name}'),
+          if (scale.usesBroadcast)
+            const Text(
+              'Select g (grams) and zero the empty platform using the scale buttons. Keep the scale awake while counting.',
+            ),
           if (scale.lastReading != null)
             Text(
               scale.lastReading!.overloaded
@@ -32,7 +44,7 @@ class ScaleConnectionControls extends ConsumerWidget {
               scale.connecting
                   ? 'Connecting…'
                   : scale.scanning
-                  ? 'Searching…'
+                  ? scale.scanStatus ?? 'Searching…'
                   : 'Find Bluetooth scale',
             ),
           ),

@@ -1,3 +1,5 @@
+import 'helpers/count_support.dart';
+import 'package:pour_metrics_mobile_app/features/stocktaking/data/offline_count_sync.dart';
 import 'dart:typed_data';
 import 'dart:convert';
 import 'package:dio/dio.dart';
@@ -63,45 +65,45 @@ class CountRepository extends StocktakeRepository {
   bool accepted = false, stable = false;
   @override
   Future<Map<String, dynamic>> detail(String id) async => {
-    'shift': {
-      'id': id,
-      'venueId': venue,
-      'name': 'Evening shift',
-      'status': 'Opening',
-    },
-    'sessions': [
-      {
-        'id': 'session-1',
-        'stage': 'Opening',
-        'deviceId': 'station-1',
-        'isFinalised': false,
-        'candidate': {
-          'state': accepted
-              ? 'AcceptedAwaitingRemoval'
-              : stable
-              ? 'ReadyToAccept'
-              : 'Stabilising',
-          'placementId': 'placement-1',
-          'tag': 'TAG-1',
-          'productName': 'Whisky',
-          'weightG': 1100.0,
-          'quantityMl': 700.0,
+        'shift': {
+          'id': id,
+          'venueId': venue,
+          'name': 'Evening shift',
+          'status': 'Opening',
         },
-        'entries': [
+        'sessions': [
           {
-            'id': 'entry-1',
-            'productName': 'Whisky',
-            'tag': 'TAG-1',
-            'quantityMl': accepted ? 700.0 : null,
-            'source': accepted ? 'Device' : '',
+            'id': 'session-1',
+            'stage': 'Opening',
+            'deviceId': 'station-1',
+            'isFinalised': false,
+            'candidate': {
+              'state': accepted
+                  ? 'AcceptedAwaitingRemoval'
+                  : stable
+                      ? 'ReadyToAccept'
+                      : 'Stabilising',
+              'placementId': 'placement-1',
+              'tag': 'TAG-1',
+              'productName': 'Whisky',
+              'weightG': 1100.0,
+              'quantityMl': 700.0,
+            },
+            'entries': [
+              {
+                'id': 'entry-1',
+                'productName': 'Whisky',
+                'tag': 'TAG-1',
+                'quantityMl': accepted ? 700.0 : null,
+                'source': accepted ? 'Device' : '',
+              },
+            ],
           },
         ],
-      },
-    ],
-    'adjustments': [],
-    'audit': [],
-    'simulatorAvailable': false,
-  };
+        'adjustments': [],
+        'audit': [],
+        'simulatorAvailable': false,
+      };
   @override
   Future<List<Map<String, dynamic>>> products() async => [];
   @override
@@ -125,6 +127,8 @@ void main() {
       dio.httpClientAdapter = adapter;
       final container = ProviderContainer(
         overrides: [
+          offlineCountSyncProvider
+              .overrideWith((ref) => testCountSync(ref.read(dioProvider))),
           authProvider.overrideWith(SignedIn.new),
           dioProvider.overrideWithValue(dio),
         ],
@@ -211,6 +215,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            offlineCountSyncProvider
+                .overrideWith((ref) => testCountSync(ref.read(dioProvider))),
             monitoringAccessProvider.overrideWith(
               (ref) async => MonitoringAccess(
                 plan: continuous ? 'Continuous' : 'Shift',
@@ -250,7 +256,11 @@ void main() {
       });
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [stocktakeRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            offlineCountSyncProvider
+                .overrideWith((ref) => testCountSync(ref.read(dioProvider))),
+            stocktakeRepositoryProvider.overrideWithValue(repo)
+          ],
           child: const MaterialApp(home: ShiftDetailScreen(shiftId: 'shift-1')),
         ),
       );

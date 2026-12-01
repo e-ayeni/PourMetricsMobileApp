@@ -23,18 +23,10 @@ class DevicesScreen extends ConsumerWidget {
         title: const Text('Devices'),
         actions: [
           if (isAdmin)
-            IconButton(
-              icon: const Icon(Icons.bluetooth_searching),
-              tooltip: 'Add Bluetooth scale',
-              onPressed: () => context.push('/devices/bluetooth-scale'),
-            ),
-          if (isAdmin)
-            IconButton(
-              icon: const Icon(Icons.qr_code_scanner),
-              tooltip: 'Add device',
-              // Entry point for the new flow: scan QR → claim → Wi-Fi setup.
-              // The old /devices/setup route still works for users mid-flow.
-              onPressed: () => context.push('/devices/claim'),
+            TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Add device'),
+              onPressed: () => _addDevice(context),
             ),
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -70,7 +62,7 @@ class DevicesScreen extends ConsumerWidget {
                     padding: EdgeInsets.only(top: 80),
                     child: Center(
                       child: Text(
-                        'No devices registered',
+                        'No devices registered. Add a Bluetooth scale for shift counts or a PourMetrics coaster for continuous monitoring.',
                         style: AppTextStyles.caption,
                       ),
                     ),
@@ -88,6 +80,48 @@ class DevicesScreen extends ConsumerWidget {
         },
       ),
     );
+  }
+
+  Future<void> _addDevice(BuildContext context) async {
+    final route = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'Add device',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.scale_outlined),
+                title: const Text('Bluetooth scale'),
+                subtitle: const Text(
+                  'Connect a LeFu scale for opening and closing stock counts.',
+                ),
+                onTap: () =>
+                    Navigator.pop(sheetContext, '/devices/bluetooth-scale'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.sensors),
+                title: const Text('PourMetrics coaster'),
+                subtitle: const Text(
+                  'Scan the coaster QR, then connect it to Wi-Fi for continuous monitoring.',
+                ),
+                onTap: () => Navigator.pop(sheetContext, '/devices/claim'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (context.mounted && route != null) context.push(route);
   }
 
   static bool _isOnline(Map<String, dynamic> device) {
@@ -238,10 +272,11 @@ class _DeviceCard extends ConsumerWidget {
                       );
                   ref.invalidate(devicesListProvider);
                 } catch (e) {
-                  if (context.mounted)
+                  if (context.mounted) {
                     ScaffoldMessenger.of(
                       context,
                     ).showSnackBar(SnackBar(content: Text(stocktakeError(e))));
+                  }
                 }
               },
             ),

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/dio_provider.dart';
+import 'offline_count_sync.dart';
 
 Map<String, dynamic> object(dynamic value) =>
     Map<String, dynamic>.from(value as Map);
@@ -19,7 +20,7 @@ String stocktakeError(Object error) {
           .toString();
     }
     if (error.response == null) {
-      return 'Connection lost. Your accepted readings are saved on the server. Reconnect and refresh before continuing.';
+      return 'Connection unavailable. Reconnect to load or reconcile this count.';
     }
   }
   return error.toString();
@@ -34,36 +35,32 @@ String newStocktakeId() {
 }
 
 class StocktakeRepository {
-  StocktakeRepository(this.dio);
+  StocktakeRepository(this.dio, [this.offline]);
+  final OfflineCountSync? offline;
+  Future<dynamic> read(String path, {Map<String, dynamic>? query}) async =>
+      offline != null
+          ? offline!.cachedGet(path, query: query)
+          : (await dio.get(path, queryParameters: query)).data;
   final Dio dio;
-  Future<List<Map<String, dynamic>>> locations(String venue) async => objects(
-    (await dio.get(
-      '/stocktakes/locations',
-      queryParameters: {'venueId': venue},
-    )).data,
-  );
-  Future<List<Map<String, dynamic>>> shifts(String venue) async => objects(
-    (await dio.get(
-      '/stocktakes/shifts',
-      queryParameters: {'venueId': venue},
-    )).data,
-  );
+  Future<List<Map<String, dynamic>>> locations(String venue) async =>
+      objects(await read('/stocktakes/locations', query: {'venueId': venue}));
+  Future<List<Map<String, dynamic>>> shifts(String venue) async =>
+      objects(await read('/stocktakes/shifts', query: {'venueId': venue}));
   Future<Map<String, dynamic>> detail(String id) async =>
-      object((await dio.get('/stocktakes/shifts/$id')).data);
+      object(await read('/stocktakes/shifts/$id'));
   Future<List<Map<String, dynamic>>> devices(String venue) async => objects(
-    (await dio.get('/devices')).data,
-  ).where((d) => d['venueId'] == venue).toList();
-  Future<List<Map<String, dynamic>>> bottles(String venue) async => objects(
-    (await dio.get('/bottles', queryParameters: {'venueId': venue})).data,
-  );
+        await read('/devices'),
+      ).where((d) => d['venueId'] == venue).toList();
+  Future<List<Map<String, dynamic>>> bottles(String venue) async =>
+      objects(await read('/bottles', query: {'venueId': venue}));
   Future<List<Map<String, dynamic>>> products() async =>
-      objects((await dio.get('/products')).data);
+      objects(await read('/products'));
   Future<String> start(String location, String device, String name) async =>
       (await dio.post(
-            '/stocktakes/shifts',
-            data: {'locationId': location, 'deviceId': device, 'name': name},
-          )).data['id']
-          as String;
+        '/stocktakes/shifts',
+        data: {'locationId': location, 'deviceId': device, 'name': name},
+      ))
+          .data['id'] as String;
   Future<bool> simulatorAvailable() async =>
       (await dio.get('/stocktakes/capabilities')).data['simulator'] == true;
 
@@ -71,11 +68,12 @@ class StocktakeRepository {
     String venue,
     String identifier,
     String name,
-  ) => command('bluetooth-stations', {
-    'venueId': venue,
-    'bluetoothIdentifier': identifier,
-    'name': name,
-  });
+  ) =>
+      command('bluetooth-stations', {
+        'venueId': venue,
+        'bluetoothIdentifier': identifier,
+        'name': name,
+      });
 
   Future<void> createTestStation(String venue) =>
       command('test-station', venue);
@@ -87,11 +85,24 @@ class StocktakeRepository {
     );
   }
 
-  Future<void> assign(String bottleId, String location, double? tare) async {
+  Future<void> assign(String bottleId, String location, double? tare,
+      {bool preserveTare = false}) async {
     await dio.put(
       '/stocktakes/bottles/$bottleId/location',
-      data: {'locationId': location, 'tareWeightG': tare},
+      data: {
+        'locationId': location,
+        'tareWeightG': tare,
+        'preserveTare': preserveTare
+      },
     );
+  }
+
+  Future<List<Map<String, dynamic>>> tareHistory(String bottleId) async =>
+      objects(
+          (await dio.get('/stocktakes/bottles/$bottleId/tare-history')).data);
+
+  Future<void> recordTare(String bottleId, Map<String, dynamic> payload) async {
+    await dio.post('/stocktakes/bottles/$bottleId/tare', data: payload);
   }
 
   Future<void> deviceKind(String id, String kind) async {
@@ -100,5 +111,8 @@ class StocktakeRepository {
 }
 
 final stocktakeRepositoryProvider = Provider(
-  (ref) => StocktakeRepository(ref.watch(dioProvider)),
+  (ref) => StocktakeRepository(
+    ref.watch(dioProvider),
+    ref.watch(offlineCountSyncProvider.notifier),
+  ),
 );

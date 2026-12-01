@@ -34,7 +34,12 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
       final locations = await repo.locations(venue),
           shifts = await repo.shifts(venue),
           devices = await repo.devices(venue);
-      final simulator = kDebugMode && await repo.simulatorAvailable();
+      var simulator = false;
+      if (kDebugMode) {
+        try {
+          simulator = await repo.simulatorAvailable();
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         _loadedVenue = venue;
@@ -270,8 +275,8 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                           FilledButton(
                             onPressed:
                                 _busy || _device == null || _location == null
-                                ? null
-                                : _start,
+                                    ? null
+                                    : _start,
                             child: const Text('Start opening count'),
                           ),
                         ],

@@ -111,13 +111,13 @@ class BluetoothCountCapture extends ChangeNotifier {
   }
 
   Map<String, dynamic> _sample(ScaleReading reading, bool removed) => {
-    'placementId': _placementId,
-    'eventId': newStocktakeId(),
-    'tag': removed ? null : _tag,
-    'weightG': reading.grams.abs(),
-    'measuredAt': reading.receivedAt.toUtc().toIso8601String(),
-    'removed': removed,
-  };
+        'placementId': _placementId,
+        'eventId': newStocktakeId(),
+        'tag': removed ? null : _tag,
+        'weightG': reading.grams.abs(),
+        'measuredAt': reading.receivedAt.toUtc().toIso8601String(),
+        'removed': removed,
+      };
 
   Future<void> retry() async {
     if (busy || _pending == null || !matchesScale || paused) return;

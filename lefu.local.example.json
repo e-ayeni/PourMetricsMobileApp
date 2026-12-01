@@ -1,0 +1,6 @@
+{
+  "LEFU_LOCAL_TEST": true,
+  "LEFU_APP_KEY": "replace locally",
+  "LEFU_APP_SECRET": "replace locally",
+  "LEFU_CONFIG_CONTENT": "complete contents of your downloaded lefu.config"
+}

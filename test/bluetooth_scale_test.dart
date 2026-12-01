@@ -126,6 +126,32 @@ void main() {
       expect(scale.scanning, false);
     },
   );
+  testWidgets(
+    'configuration timeout ends setup without starting Bluetooth discovery',
+    (tester) async {
+      final previous = PPBluetoothKitFlutterPlatform.instance;
+      final platform = PermissionPlatform();
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      PPBluetoothKitFlutterPlatform.instance = platform;
+      final scale = LefuScaleController(
+        loadConfiguration: () => Completer<LefuConfiguration>().future,
+      );
+      try {
+        final scan = scale.scan();
+        expect(scale.scanStatus, 'Loading scale configuration…');
+        await tester.pump(const Duration(seconds: 16));
+        await scan;
+        expect(scale.scanning, false);
+        expect(scale.scanStatus, isNull);
+        expect(scale.error, contains('timed out'));
+        expect(platform.scanCalls, 0);
+      } finally {
+        scale.dispose();
+        PPBluetoothKitFlutterPlatform.instance = previous;
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
   for (final oldRequestFails in [false, true]) {
     test(
       'cancelled configuration retrieval cannot replace or stop a newer scan ($oldRequestFails)',
@@ -148,8 +174,10 @@ void main() {
           debugDefaultTargetPlatformOverride = null;
         });
         final oldScan = scale.scan();
+        await Future<void>.delayed(Duration.zero);
         await scale.stopScan();
         final newScan = scale.scan();
+        await Future<void>.delayed(Duration.zero);
         requests.last.complete(
           const LefuConfiguration(
             appKey: 'current-key',

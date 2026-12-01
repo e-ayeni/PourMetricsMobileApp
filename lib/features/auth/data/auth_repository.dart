@@ -16,6 +16,9 @@ class AuthRepository {
       data: {'email': email, 'password': password},
     );
     final data = response.data as Map<String, dynamic>;
+    await SecureStorage.instance.saveSession(
+      Map<String, dynamic>.from(data['session'] as Map),
+    );
     final role = _extractRole(data['accessToken'] as String);
     await SecureStorage.instance.saveTokens(
       accessToken: data['accessToken'] as String,
@@ -25,8 +28,9 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
+    final token = await SecureStorage.instance.getRefreshToken();
+    await SecureStorage.instance.clear();
     try {
-      final token = await SecureStorage.instance.getRefreshToken();
       await _dio.post(ApiConstants.logout, data: {'refreshToken': token});
     } catch (_) {
       // Best-effort — clear storage regardless

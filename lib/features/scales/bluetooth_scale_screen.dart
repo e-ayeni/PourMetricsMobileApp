@@ -53,7 +53,29 @@ class _BluetoothScaleState extends ConsumerState<BluetoothScaleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final access = ref.watch(monitoringAccessProvider).valueOrNull;
+    final accessState = ref.watch(monitoringAccessProvider);
+    if (accessState.isLoading || accessState.hasError) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Add Bluetooth scale')),
+        body: Center(
+          child: accessState.isLoading
+              ? const CircularProgressIndicator()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Could not load venue access. Check your connection.',
+                    ),
+                    TextButton(
+                      onPressed: () => ref.invalidate(monitoringAccessProvider),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+        ),
+      );
+    }
+    final access = accessState.valueOrNull;
     final scale = ref.watch(lefuScaleProvider);
     _venue ??= access?.venueId;
     return Scaffold(
@@ -61,7 +83,9 @@ class _BluetoothScaleState extends ConsumerState<BluetoothScaleScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Wake the scale and keep it close to your phone.'),
+          const Text(
+            'For opening and closing stock counts. Turn on Bluetooth, wake the scale so its display is lit, and keep it close to your phone. Close any other app connected to the scale.',
+          ),
           const SizedBox(height: 16),
           const ScaleConnectionControls(),
           const SizedBox(height: 16),
@@ -77,7 +101,12 @@ class _BluetoothScaleState extends ConsumerState<BluetoothScaleScreen> {
                     ),
                   )
                   .toList(),
-              onChanged: _saving ? null : (v) => setState(() => _venue = v),
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      setState(() => _venue = v);
+                      ref.read(selectedVenueProvider.notifier).state = v;
+                    },
             ),
           TextField(
             controller: _name,

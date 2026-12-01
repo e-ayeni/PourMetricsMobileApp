@@ -1,6 +1,6 @@
+import '../data/offline_count_sync.dart';
 import '../../../core/providers/venue_scope_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/providers/dio_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/domain/auth_state.dart';
 
@@ -39,20 +39,18 @@ final monitoringAccessProvider = FutureProvider<MonitoringAccess?>((ref) async {
     return null;
   }
   final venue = ref.watch(selectedVenueProvider);
-  final result = await ref
-      .watch(dioProvider)
-      .get(
-        '/organisation/subscription',
-        queryParameters: {if (venue != null) 'venueId': venue},
-      );
+  final result = await ref.watch(offlineCountSyncProvider.notifier).cachedGet(
+    '/organisation/subscription',
+    query: {if (venue != null) 'venueId': venue},
+  );
   final access = MonitoringAccess.fromJson(
-    Map<String, dynamic>.from(result.data as Map),
+    Map<String, dynamic>.from(result as Map),
   );
   ref.read(venueScopeProvider).venueId = access.venueId;
   return access;
 });
 bool requiresContinuous(String path) => [
-  '/dashboard',
-  '/pours',
-  '/alerts',
-].any((p) => path == p || path.startsWith('$p/'));
+      '/dashboard',
+      '/pours',
+      '/alerts',
+    ].any((p) => path == p || path.startsWith('$p/'));

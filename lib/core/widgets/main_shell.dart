@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/stocktaking/providers/monitoring_provider.dart';
+import '../../features/stocktaking/data/offline_count_sync.dart';
 
 class MainShell extends ConsumerWidget {
   const MainShell({super.key, required this.child});
   final Widget child;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(offlineCountSyncProvider.notifier);
     final access = ref.watch(monitoringAccessProvider).valueOrNull;
     final tabs = [
       (path: '/shifts', label: 'Shifts', icon: Icons.fact_check_outlined),

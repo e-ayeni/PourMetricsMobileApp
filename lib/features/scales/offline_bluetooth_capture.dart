@@ -1,0 +1,290 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import '../stocktaking/data/stocktake_repository.dart';
+import '../stocktaking/data/offline_count_sync.dart';
+import 'lefu_scale_controller.dart';
+
+class OfflineBluetoothCapture extends ChangeNotifier {
+  OfflineBluetoothCapture({
+    required this.context,
+    required this.scale,
+    required this.sync,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now {
+    _subscription = scale.readings.listen(_reading);
+    scale.addListener(_connectionChanged);
+  }
+  final DateTime Function() _clock;
+  bool _fresh(ScaleReading reading) {
+    final age = _clock().difference(reading.receivedAt);
+    return age >= Duration.zero && age < const Duration(seconds: 3);
+  }
+
+  final Map<String, dynamic> context;
+  final LefuScaleController scale;
+  final OfflineCountSync sync;
+  late StreamSubscription<ScaleReading> _subscription;
+  final List<Map<String, dynamic>> _window = [];
+  Map<String, dynamic>? _bottle, _before, _acceptedPayload;
+  String? placementId;
+  String method = 'QrScan';
+  DateTime? _identifiedAt;
+  bool busy = false, paused = false, _disposed = false;
+  String? error;
+  String get sessionId => context['sessionId'] as String;
+  String get identifier => context['bluetoothIdentifier'] as String;
+  DateTime get now => _clock().toUtc().add(
+        Duration(
+            milliseconds: (context['_clockOffsetMs'] as num?)?.toInt() ?? 0),
+      );
+  bool get matchesScale =>
+      scale.connected &&
+      scale.connectedDevice?.id.toUpperCase() == identifier.toUpperCase();
+  bool get awaitingRemoval => _acceptedPayload != null;
+  bool get hasPlacement => placementId != null;
+  String? get productName => _bottle?['productName'] as String?;
+  double? get grams => _window.isEmpty
+      ? null
+      : _window
+              .map((s) => (s['weightG'] as num).toDouble())
+              .reduce((a, b) => a + b) /
+          _window.length;
+  bool get stable {
+    if (_window.length != 4) return false;
+    final first = DateTime.parse(_window.first['measuredAt'] as String),
+        last = DateTime.parse(_window.last['measuredAt'] as String);
+    final span = last.difference(first).inMilliseconds;
+    final weights =
+        _window.map((s) => (s['weightG'] as num).toDouble()).toList()..sort();
+    return span >= 1000 && span <= 5000 && weights.last - weights.first <= 1.5;
+  }
+
+  double? get quantity {
+    if (_bottle == null || grams == null) return null;
+    final tare = (_bottle!['tareG'] as num).toDouble(),
+        density = (_bottle!['density'] as num).toDouble(),
+        capacity = (_bottle!['bottleVolumeMl'] as num).toDouble();
+    if (!tare.isFinite ||
+        !density.isFinite ||
+        tare <= 0 ||
+        density <= 0 ||
+        capacity <= 0) {
+      return null;
+    }
+    final ml = (grams! - tare) / density;
+    return ml.isFinite && ml >= -2 && ml <= capacity + 5
+        ? ml.clamp(0, double.infinity)
+        : null;
+  }
+
+  bool get canAccept =>
+      hasPlacement &&
+      !awaitingRemoval &&
+      !busy &&
+      !paused &&
+      matchesScale &&
+      stable &&
+      quantity != null &&
+      scale.lastReading != null &&
+      _fresh(scale.lastReading!) &&
+      scale.lastReading?.overloaded == false &&
+      scale.lastReading!.grams > 5 &&
+      now
+              .difference(DateTime.parse(_window.last['measuredAt'] as String))
+              .inMilliseconds <
+          3000 &&
+      now.isBefore(DateTime.parse(context['expiresAt'] as String));
+  Map<String, dynamic> _sample(ScaleReading reading, bool empty) => {
+        'placementId': placementId,
+        'eventId': newStocktakeId(),
+        'tag': empty ? null : _bottle!['tag'],
+        'weightG': reading.grams.abs(),
+        'measuredAt': reading.receivedAt
+            .toUtc()
+            .add(
+              Duration(
+                milliseconds: (context['_clockOffsetMs'] as num?)?.toInt() ?? 0,
+              ),
+            )
+            .toIso8601String(),
+        'removed': empty,
+      };
+  Future<void> restore() async {
+    final rows = await sync.commands(sessionId);
+    final pending =
+        rows.where((r) => r['status'] == 'awaitingRemoval').lastOrNull;
+    if (pending != null) {
+      _acceptedPayload = object(pending['payload']);
+      placementId = _acceptedPayload!['commandId'] as String;
+      _bottle = objects(context['bottles'])
+          .where((b) => b['bottleId'] == _acceptedPayload!['bottleId'])
+          .firstOrNull;
+    }
+    _changed();
+  }
+
+  void begin(String raw, {String identification = 'QrScan'}) {
+    if (hasPlacement ||
+        busy ||
+        paused ||
+        !matchesScale ||
+        scale.lastReading?.platformEmpty != true) {
+      throw StateError(
+        'Remove all bottles and wait for a fresh empty-platform reading.',
+      );
+    }
+    if (!now.isBefore(DateTime.parse(context['expiresAt'] as String))) {
+      throw StateError('Reconnect to refresh this count before weighing.');
+    }
+    final tag = raw.trim().toUpperCase();
+    final matches = objects(
+      context['bottles'],
+    ).where((b) => (b['tag'] as String).trim().toUpperCase() == tag).toList();
+    if (matches.length != 1) {
+      throw StateError(
+        'This QR is not on this count’s checklist. Check the venue/location or receive the bottle first.',
+      );
+    }
+    final bottle = matches.single;
+    if ((bottle['tareG'] as num) <= 0 || (bottle['density'] as num) <= 0) {
+      throw StateError('Calibrate this bottle before weighing.');
+    }
+    _bottle = bottle;
+    placementId = newStocktakeId();
+    method = identification;
+    _identifiedAt = now;
+    _before = _sample(scale.lastReading!, true);
+    _window.clear();
+    error = null;
+    _changed();
+  }
+
+  void _connectionChanged() {
+    if (!matchesScale && !awaitingRemoval) {
+      _clear();
+    }
+    _changed();
+  }
+
+  void _reading(ScaleReading reading) {
+    if (_disposed ||
+        busy ||
+        paused ||
+        !hasPlacement ||
+        !matchesScale ||
+        !_fresh(reading)) {
+      return;
+    }
+    if (reading.platformEmpty) {
+      if (awaitingRemoval) {
+        unawaited(confirmRemoval());
+      } else if (_window.isNotEmpty) {
+        _clear();
+        _changed();
+      }
+      return;
+    }
+    if (awaitingRemoval) return;
+    if (reading.overloaded || reading.grams < 0) {
+      _window.clear();
+      _changed();
+      return;
+    }
+    final sample = _sample(reading, false);
+    if (_window.isNotEmpty &&
+        DateTime.parse(sample['measuredAt'] as String)
+                .difference(
+                  DateTime.parse(_window.last['measuredAt'] as String),
+                )
+                .inMilliseconds <
+            400) {
+      return;
+    }
+    _window.add(sample);
+    if (_window.length > 4) _window.removeAt(0);
+    _changed();
+  }
+
+  Future<void> accept() async {
+    if (!canAccept) return;
+    busy = true;
+    _changed();
+    try {
+      final rows = await sync.commands(sessionId);
+      final prior = rows
+          .where(
+            (r) =>
+                r['payload']['bottleId'] == _bottle!['bottleId'] &&
+                r['payload']['contextToken'] == context['token'] &&
+                r['status'] != 'discarded',
+          )
+          .lastOrNull;
+      final payload = <String, dynamic>{
+        'commandId': placementId,
+        'contextToken': context['token'],
+        'bottleId': _bottle!['bottleId'],
+        'previousCommandId': prior?['payload']['commandId'],
+        'identificationMethod': method,
+        'identifiedAt': _identifiedAt!.toIso8601String(),
+        'acceptedAt': now.toIso8601String(),
+        'emptyBefore': _before,
+        'samples': List<Map<String, dynamic>>.from(_window),
+      };
+      await sync.saveAccepted(sessionId, payload, quantity!,
+          expectedOwner: context['_ownerScope'] as String?);
+      _acceptedPayload = payload;
+      error = null;
+    } catch (_) {
+      error =
+          'The reading could not be accepted. Keep the bottle in place and try again.';
+    } finally {
+      busy = false;
+      _changed();
+    }
+    if (awaitingRemoval && scale.lastReading?.platformEmpty == true) {
+      await confirmRemoval();
+    }
+  }
+
+  Future<void> confirmRemoval() async {
+    if (!awaitingRemoval ||
+        busy ||
+        !matchesScale ||
+        scale.lastReading?.platformEmpty != true) {
+      return;
+    }
+    busy = true;
+    _changed();
+    try {
+      await sync.removed(placementId!, _sample(scale.lastReading!, true));
+      _clear();
+      unawaited(sync.sync());
+    } catch (_) {
+      error = 'Keep the platform empty and retry to continue.';
+    } finally {
+      busy = false;
+      _changed();
+    }
+  }
+
+  void _clear() {
+    placementId = null;
+    _bottle = null;
+    _acceptedPayload = null;
+    _before = null;
+    _window.clear();
+    _identifiedAt = null;
+  }
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    scale.removeListener(_connectionChanged);
+    unawaited(_subscription.cancel());
+    super.dispose();
+  }
+}

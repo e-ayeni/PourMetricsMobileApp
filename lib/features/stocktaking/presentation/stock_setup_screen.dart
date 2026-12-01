@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/stocktake_repository.dart';
 import '../providers/monitoring_provider.dart';
+import '../../scales/bottle_tare_panel.dart';
 
 class StockSetupScreen extends ConsumerStatefulWidget {
   const StockSetupScreen({super.key});
@@ -13,7 +14,7 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
   List<Map<String, dynamic>> _bottles = [], _locations = [];
   String? _bottle, _location, _error, _venue;
   bool _busy = false, _loading = true;
-  final _tare = TextEditingController(), _name = TextEditingController();
+  final _name = TextEditingController();
   @override
   void initState() {
     super.initState();
@@ -22,7 +23,6 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
 
   @override
   void dispose() {
-    _tare.dispose();
     _name.dispose();
     super.dispose();
   }
@@ -41,6 +41,8 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
         _bottles = bottles;
         _location ??= locations.firstOrNull?['id'] as String?;
         _bottle ??= bottles.firstOrNull?['id'] as String?;
+        final selected = bottles.where((b) => b['id'] == _bottle).firstOrNull;
+        _location = selected?['stockLocationId'] as String? ?? _location;
       });
     } catch (e) {
       if (mounted) setState(() => _error = stocktakeError(e));
@@ -88,6 +90,19 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
                         child: Text(_error!),
                       ),
                     ),
+                  BottleTarePanel(
+                    bottles: _bottles,
+                    bottleId: _bottle,
+                    onSelected: (id) => setState(() {
+                      _bottle = id;
+                      final bottle = _bottles.firstWhere((b) => b['id'] == id);
+                      _location =
+                          bottle['stockLocationId'] as String? ?? _location;
+                    }),
+                    onSaved: _load,
+                  ),
+                  const SizedBox(height: 24),
+                  const Text('Stock location management'),
                   TextField(
                     controller: _name,
                     decoration: const InputDecoration(
@@ -109,9 +124,11 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
                   ),
                   const SizedBox(height: 24),
                   DropdownButtonFormField<String>(
-                    value: _bottle,
+                    key: ValueKey('location-bottle-$_bottle'),
+                    initialValue: _bottle,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Bottle'),
+                    decoration: const InputDecoration(
+                        labelText: 'Bottle for stock location'),
                     items: _bottles
                         .map(
                           (b) => DropdownMenuItem(
@@ -129,12 +146,12 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
                                   _bottles.firstWhere((b) => b['id'] == v);
                               _location =
                                   b['stockLocationId'] as String? ?? _location;
-                              _tare.text = b['tareWeightG']?.toString() ?? '';
                             }),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: _location,
+                    key: ValueKey('stock-location-$_location'),
+                    initialValue: _location,
                     isExpanded: true,
                     decoration:
                         const InputDecoration(labelText: 'Stock location'),
@@ -150,15 +167,6 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
                         _busy ? null : (v) => setState(() => _location = v),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: _tare,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Optional empty-bottle tare override (g)',
-                    ),
-                  ),
                   const Text(
                     'Use a consistent cap/pourer setup. Location/tare changes are blocked during active shifts; record movements instead.',
                   ),
@@ -166,22 +174,18 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
                     onPressed: _busy || _bottle == null || _location == null
                         ? null
                         : () => _run(() async {
-                              final tare = _tare.text.trim().isEmpty
-                                  ? null
-                                  : double.tryParse(_tare.text);
-                              if (_tare.text.trim().isNotEmpty &&
-                                  (tare == null ||
-                                      !tare.isFinite ||
-                                      tare <= 0)) {
-                                throw StateError(
-                                  'Enter a positive tare or leave it blank to use product calibration.',
-                                );
-                              }
+                              final bottle = _bottles
+                                  .firstWhere((b) => b['id'] == _bottle);
                               await ref
                                   .read(stocktakeRepositoryProvider)
-                                  .assign(_bottle!, _location!, tare);
+                                  .assign(
+                                      _bottle!,
+                                      _location!,
+                                      (bottle['tareWeightG'] as num?)
+                                          ?.toDouble(),
+                                      preserveTare: true);
                             }),
-                    child: const Text('Save location and tare'),
+                    child: const Text('Save stock location'),
                   ),
                 ],
               ),
