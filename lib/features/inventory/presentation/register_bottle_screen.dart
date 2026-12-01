@@ -1,5 +1,5 @@
+import '../../auth/providers/permissions_provider.dart';
 import '../../../core/providers/dio_provider.dart';
-import '../../auth/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -177,7 +177,7 @@ class _RegisterBottleScreenState extends ConsumerState<RegisterBottleScreen> {
                   'Start by capturing the bottle tag. Once the RFID is known, the rest of the registration details open up.',
                   style: AppTextStyles.caption,
                 ),
-                if (ref.watch(authProvider).valueOrNull?.role == 'Admin')
+                if (ref.can('inventory.configure'))
                   TextButton.icon(
                     onPressed: _submitting ? null : _issueSticker,
                     icon: const Icon(Icons.nfc),

@@ -1,3 +1,4 @@
+import '../../features/auth/providers/permissions_provider.dart';
 import '../../features/catalogue/presentation/catalogue_screen.dart';
 import '../../features/receiving/presentation/receive_stock_screen.dart';
 import '../../features/receiving/presentation/receiving_permissions_screen.dart';
@@ -32,6 +33,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(authProvider, (_, __) => refresh.value++);
   ref.listen(monitoringAccessProvider, (_, __) => refresh.value++);
+  ref.listen(staffAccessProvider, (_, __) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
   final router = GoRouter(
@@ -47,6 +49,26 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       if (!isAuthenticated && !isGoingToLogin) return '/login';
       if (isAuthenticated && isGoingToLogin) return '/shifts';
+      final required = permissionForMobilePath(state.matchedLocation);
+      if (isAuthenticated &&
+          !['Admin', 'SuperAdmin'].contains(auth?.role) &&
+          required != null) {
+        final permissions = ref.read(staffAccessProvider);
+        if (!permissions.isLoading) {
+          final granted = permissions.valueOrNull;
+          final allowed =
+              granted?.allows(required) == true ||
+              (required == 'counts.view' &&
+                  [
+                    'counts.perform',
+                    'counts.approve',
+                    'counts.override',
+                  ].any((p) => granted?.allows(p) == true)) ||
+              (required == 'stock.move' &&
+                  granted?.allows('venues.manage') == true);
+          if (!allowed) return '/profile';
+        }
+      }
       final access = ref.read(monitoringAccessProvider).valueOrNull;
       if (isAuthenticated &&
           requiresContinuous(state.matchedLocation) &&
@@ -57,8 +79,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(
-          path: '/inventory/catalogue',
-          builder: (context, state) => const CatalogueScreen()),
+        path: '/inventory/catalogue',
+        builder: (context, state) => const CatalogueScreen(),
+      ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       ShellRoute(
         builder: (context, state, child) => MainShell(child: child),
@@ -91,14 +114,24 @@ final routerProvider = Provider<GoRouter>((ref) {
             ShiftDetailScreen(shiftId: state.pathParameters['id']!),
       ),
       GoRoute(
-          path: '/inventory/receive-stock',
-          builder: (context, state) => const ReceiveStockScreen()),
+        path: '/inventory/receive-stock',
+        builder: (context, state) => const ReceiveStockScreen(),
+      ),
       GoRoute(
-          path: '/inventory/receiving-permissions',
-          builder: (context, state) => const ReceivingPermissionsScreen()),
+        path: '/inventory/receiving-permissions',
+        builder: (context, state) => const ReceivingPermissionsScreen(),
+      ),
       GoRoute(
         path: '/inventory/stock-setup',
         builder: (context, state) => const StockSetupScreen(),
+      ),
+      GoRoute(
+        path: '/inventory/stock-areas',
+        builder: (context, state) => const StockSetupScreen(),
+      ),
+      GoRoute(
+        path: '/inventory/empty-bottle-weight',
+        builder: (context, state) => const StockSetupScreen(emptyWeight: true),
       ),
       GoRoute(path: '/pours', builder: (context, state) => const PoursScreen()),
       GoRoute(

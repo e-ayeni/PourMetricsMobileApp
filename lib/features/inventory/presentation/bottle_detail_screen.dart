@@ -1,3 +1,4 @@
+import '../../auth/providers/permissions_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,7 +8,6 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/widgets/bottle_fill_widget.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../providers/inventory_provider.dart';
 import 'detail_widgets.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
@@ -60,15 +60,17 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
       setState(() => _editing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Bottle updated'),
-            backgroundColor: AppColors.success),
+          content: Text('Bottle updated'),
+          backgroundColor: AppColors.success,
+        ),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Failed to save'),
-            backgroundColor: AppColors.error),
+          content: Text('Failed to save'),
+          backgroundColor: AppColors.error,
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -81,15 +83,20 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Retire Bottle'),
         content: const Text(
-            'This bottle will be marked retired and removed from active service.'),
+          'This bottle will be marked retired and removed from active service.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Retire',
-                  style: TextStyle(color: AppColors.error))),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Retire',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
         ],
       ),
     );
@@ -104,15 +111,16 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Failed to retire bottle'),
-            backgroundColor: AppColors.error),
+          content: Text('Failed to retire bottle'),
+          backgroundColor: AppColors.error,
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = ref.watch(authProvider).valueOrNull?.role == 'Admin';
+    final isAdmin = ref.can('bottles.retire');
 
     return FutureBuilder<Response<dynamic>>(
       future: ref
@@ -120,8 +128,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
           .get('${ApiConstants.bottles}/${widget.bottleId}'),
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-              body: Center(child: PourLoadingIndicator()));
+          return const Scaffold(body: Center(child: PourLoadingIndicator()));
         }
         if (snap.hasError || snap.data == null) {
           return Scaffold(
@@ -159,12 +166,17 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.primaryDark))
-                            : const Text('Save',
+                                  strokeWidth: 2,
+                                  color: AppColors.primaryDark,
+                                ),
+                              )
+                            : const Text(
+                                'Save',
                                 style: TextStyle(
-                                    color: AppColors.primaryDark,
-                                    fontWeight: FontWeight.w700)),
+                                  color: AppColors.primaryDark,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                       )
                     : IconButton(
                         icon: const Icon(Icons.edit),
@@ -187,103 +199,134 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                 child: Column(
                   children: [
                     BottleFillWidget(
-                        width: 70,
-                        height: 150,
-                        fillPercent: fillPct,
-                        isRetired: isRetired),
+                      width: 70,
+                      height: 150,
+                      fillPercent: fillPct,
+                      isRetired: isRetired,
+                    ),
                     const SizedBox(height: 10),
-                    Text(product,
-                        style: AppTextStyles.heading,
-                        textAlign: TextAlign.center),
+                    Text(
+                      product,
+                      style: AppTextStyles.heading,
+                      textAlign: TextAlign.center,
+                    ),
                     if (isRetired)
                       Container(
                         margin: const EdgeInsets.only(top: 6),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 3),
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.error.withAlpha(20),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Text('RETIRED',
-                            style: AppTextStyles.tag
-                                .copyWith(color: AppColors.error)),
+                        child: Text(
+                          'RETIRED',
+                          style: AppTextStyles.tag.copyWith(
+                            color: AppColors.error,
+                          ),
+                        ),
                       ),
                   ],
                 ),
               ),
               const SizedBox(height: 28),
 
-              InfoSection(title: 'Bottle Details', rows: [
-                if (_editing) ...[
-                  EditRow(
-                    label: 'RFID Tag',
-                    child: TextFormField(
-                      controller: _rfidCtrl,
-                      decoration:
-                          const InputDecoration(prefixIcon: Icon(Icons.nfc)),
+              InfoSection(
+                title: 'Bottle Details',
+                rows: [
+                  if (_editing) ...[
+                    EditRow(
+                      label: 'RFID Tag',
+                      child: TextFormField(
+                        controller: _rfidCtrl,
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.nfc),
+                        ),
+                      ),
                     ),
+                  ] else ...[
+                    InfoRow(label: 'RFID Tag', value: rfid, mono: true),
+                  ],
+                  InfoRow(label: 'Product', value: product),
+                  InfoRow(
+                    label: 'Fill Level',
+                    value:
+                        '${(fillPct * 100).toStringAsFixed(0)}%  (${weightG.toStringAsFixed(0)} g)',
                   ),
-                ] else ...[
-                  InfoRow(label: 'RFID Tag', value: rfid, mono: true),
                 ],
-                InfoRow(label: 'Product', value: product),
-                InfoRow(
-                  label: 'Fill Level',
-                  value:
-                      '${(fillPct * 100).toStringAsFixed(0)}%  (${weightG.toStringAsFixed(0)} g)',
-                ),
-              ]),
+              ),
 
               const SizedBox(height: 16),
-              InfoSection(title: 'Location', rows: [
-                if (_editing) ...[
-                  EditRow(
-                    label: 'Venue',
-                    child: _VenueDropdown(
-                      currentId: _selectedVenueId,
-                      onChanged: (v) =>
-                          setState(() => _selectedVenueId = v),
+              InfoSection(
+                title: 'Location',
+                rows: [
+                  if (_editing) ...[
+                    EditRow(
+                      label: 'Venue',
+                      child: _VenueDropdown(
+                        currentId: _selectedVenueId,
+                        onChanged: (v) => setState(() => _selectedVenueId = v),
+                      ),
+                    ),
+                  ] else ...[
+                    InfoRow(label: 'Venue', value: venue),
+                  ],
+                  InfoRow(
+                    label: 'Status',
+                    value: _locationLabel(
+                      d['location'] as String? ?? 'Bar',
+                      coaster,
+                    ),
+                    valueColor: _locationColor(
+                      d['location'] as String? ?? 'Bar',
                     ),
                   ),
-                ] else ...[
-                  InfoRow(label: 'Venue', value: venue),
+                  InfoRow(
+                    label: 'Smart Coaster',
+                    value: coaster != null
+                        ? '$coaster${barLocation != null ? ' · $barLocation' : ''}'
+                        : 'Not on a coaster',
+                    valueColor: coaster != null
+                        ? AppColors.success
+                        : AppColors.textMuted,
+                  ),
                 ],
-                InfoRow(
-                  label: 'Status',
-                  value: _locationLabel(
-                      d['location'] as String? ?? 'Bar', coaster),
-                  valueColor: _locationColor(d['location'] as String? ?? 'Bar'),
-                ),
-                InfoRow(
-                  label: 'Smart Coaster',
-                  value: coaster != null
-                      ? '$coaster${barLocation != null ? ' · $barLocation' : ''}'
-                      : 'Not on a coaster',
-                  valueColor:
-                      coaster != null ? AppColors.success : AppColors.textMuted,
-                ),
-              ]),
+              ),
 
               const SizedBox(height: 16),
-              InfoSection(title: 'Weights', rows: [
-                InfoRow(
+              InfoSection(
+                title: 'Weights',
+                rows: [
+                  InfoRow(
                     label: 'Current',
-                    value: '${weightG.toStringAsFixed(0)} g'),
-                InfoRow(
-                    label: 'Full', value: '${fullG.toStringAsFixed(0)} g'),
-                InfoRow(
-                    label: 'Empty', value: '${emptyG.toStringAsFixed(0)} g'),
-              ]),
+                    value: '${weightG.toStringAsFixed(0)} g',
+                  ),
+                  InfoRow(
+                    label: 'Full',
+                    value: '${fullG.toStringAsFixed(0)} g',
+                  ),
+                  InfoRow(
+                    label: 'Empty',
+                    value: '${emptyG.toStringAsFixed(0)} g',
+                  ),
+                ],
+              ),
 
               if (isAdmin && !isRetired) ...[
                 const SizedBox(height: 32),
                 const Divider(),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
-                  icon: const Icon(Icons.archive_outlined,
-                      color: AppColors.error),
-                  label: const Text('Retire Bottle',
-                      style: TextStyle(color: AppColors.error)),
+                  icon: const Icon(
+                    Icons.archive_outlined,
+                    color: AppColors.error,
+                  ),
+                  label: const Text(
+                    'Retire Bottle',
+                    style: TextStyle(color: AppColors.error),
+                  ),
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: AppColors.error),
                     minimumSize: const Size(double.infinity, 52),
@@ -299,7 +342,8 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
   }
 }
 
-String _locationLabel(String location, String? coasterName) => switch (location) {
+String _locationLabel(String location, String? coasterName) =>
+    switch (location) {
       'Stockroom' => 'In stockroom',
       'OnCoaster' => coasterName != null ? 'On coaster' : 'On coaster',
       'TableService' => 'Table service',
@@ -307,11 +351,11 @@ String _locationLabel(String location, String? coasterName) => switch (location)
     };
 
 Color _locationColor(String location) => switch (location) {
-      'Stockroom' => AppColors.textMuted,
-      'OnCoaster' => AppColors.success,
-      'TableService' => AppColors.warning,
-      _ => AppColors.info,
-    };
+  'Stockroom' => AppColors.textMuted,
+  'OnCoaster' => AppColors.success,
+  'TableService' => AppColors.warning,
+  _ => AppColors.info,
+};
 
 class _VenueDropdown extends ConsumerWidget {
   const _VenueDropdown({required this.currentId, required this.onChanged});
@@ -329,10 +373,12 @@ class _VenueDropdown extends ConsumerWidget {
         initialValue: currentId,
         decoration: const InputDecoration(),
         items: venues
-            .map((v) => DropdownMenuItem<String>(
-                  value: v['id'] as String,
-                  child: Text(v['name'] as String? ?? ''),
-                ))
+            .map(
+              (v) => DropdownMenuItem<String>(
+                value: v['id'] as String,
+                child: Text(v['name'] as String? ?? ''),
+              ),
+            )
             .toList(),
         onChanged: onChanged,
       ),

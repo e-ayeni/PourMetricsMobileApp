@@ -215,6 +215,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authProvider.overrideWith(SignedIn.new),
             offlineCountSyncProvider
                 .overrideWith((ref) => testCountSync(ref.read(dioProvider))),
             monitoringAccessProvider.overrideWith(
@@ -232,7 +233,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Shifts'), findsOneWidget);
-      expect(find.text('Bottles'), findsOneWidget);
+      expect(find.text('Stock'), findsOneWidget);
       expect(find.text('Live'), continuous ? findsOneWidget : findsNothing);
       await tester.pumpWidget(const SizedBox());
       router.dispose();
@@ -257,6 +258,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authProvider.overrideWith(SignedIn.new),
             offlineCountSyncProvider
                 .overrideWith((ref) => testCountSync(ref.read(dioProvider))),
             stocktakeRepositoryProvider.overrideWithValue(repo)

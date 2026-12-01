@@ -1,3 +1,4 @@
+import '../auth/providers/permissions_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../stocktaking/providers/monitoring_provider.dart';
@@ -23,6 +24,7 @@ class _BluetoothScaleState extends ConsumerState<BluetoothScaleScreen> {
   }
 
   Future<void> _save() async {
+    if (!ref.readCan('devices.manage')) return;
     final scale = ref.read(lefuScaleProvider);
     if (_saving ||
         !scale.connected ||
@@ -53,6 +55,18 @@ class _BluetoothScaleState extends ConsumerState<BluetoothScaleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!ref.can('devices.manage'))
+      return Scaffold(
+        appBar: AppBar(title: const Text('Add scale')),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'You need Manage devices permission to add or assign a scale. Ask your business administrator.',
+            ),
+          ),
+        ),
+      );
     final accessState = ref.watch(monitoringAccessProvider);
     if (accessState.isLoading || accessState.hasError) {
       return Scaffold(

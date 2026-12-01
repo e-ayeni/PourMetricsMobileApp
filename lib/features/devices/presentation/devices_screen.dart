@@ -1,3 +1,4 @@
+import '../../auth/providers/permissions_provider.dart';
 import '../../stocktaking/data/stocktake_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +7,6 @@ import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/error_view.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../providers/devices_provider.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
 
@@ -16,68 +16,101 @@ class DevicesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(devicesListProvider);
-    final isAdmin = ref.watch(authProvider).valueOrNull?.role == 'Admin';
+    final canManage = ref.can('devices.manage');
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Devices'),
         actions: [
-          if (isAdmin)
-            TextButton.icon(
-              icon: const Icon(Icons.add),
-              label: const Text('Add device'),
-              onPressed: () => _addDevice(context),
-            ),
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => ref.invalidate(devicesListProvider),
+            onPressed: () {
+              ref.invalidate(staffAccessProvider);
+              ref.invalidate(devicesListProvider);
+            },
           ),
         ],
       ),
-      body: async.when(
-        loading: () => Center(child: PourLoadingIndicator()),
-        error: (e, _) => ErrorView(
-          message: 'Failed to load devices',
-          onRetry: () => ref.invalidate(devicesListProvider),
-        ),
-        data: (devices) {
-          final list = devices.cast<Map<String, dynamic>>();
-          final online = list.where(_isOnline).length;
-          final offline = list.length - online;
-          return RefreshIndicator(
-            onRefresh: () async => ref.invalidate(devicesListProvider),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _DeviceOverview(
-                  total: list.length,
-                  online: online,
-                  offline: offline,
+                Text('Scales & coasters', style: AppTextStyles.title),
+                const SizedBox(height: 8),
+                const Text(
+                  'Add a scale for opening and closing stock counts, or a coaster for continuous monitoring.',
                 ),
-                SizedBox(height: 20),
-                Text('Your devices', style: AppTextStyles.title),
-                SizedBox(height: 12),
-                if (list.isEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(top: 80),
-                    child: Center(
-                      child: Text(
-                        'No devices registered. Add a Bluetooth scale for shift counts or a PourMetrics coaster for continuous monitoring.',
-                        style: AppTextStyles.caption,
-                      ),
-                    ),
+                const SizedBox(height: 12),
+                if (canManage)
+                  FilledButton.icon(
+                    onPressed: () => _addDevice(context),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add device'),
                   )
                 else
-                  ...list.map(
-                    (device) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _DeviceCard(data: device),
+                  const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text(
+                        'Adding a scale or coaster requires Manage devices permission. Ask your business administrator. You can still use scales assigned to your counts.',
+                      ),
                     ),
                   ),
               ],
             ),
-          );
-        },
+          ),
+          Expanded(
+            child: async.when(
+              loading: () => Center(child: PourLoadingIndicator()),
+              error: (e, _) => ErrorView(
+                message: 'Failed to load devices',
+                onRetry: () => ref.invalidate(devicesListProvider),
+              ),
+              data: (devices) {
+                final list = devices.cast<Map<String, dynamic>>();
+                final online = list.where(_isOnline).length;
+                final offline = list.length - online;
+                return RefreshIndicator(
+                  onRefresh: () async => ref.invalidate(devicesListProvider),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                    children: [
+                      const SizedBox(height: 16),
+                      _DeviceOverview(
+                        total: list.length,
+                        online: online,
+                        offline: offline,
+                      ),
+                      SizedBox(height: 20),
+                      Text('Your devices', style: AppTextStyles.title),
+                      SizedBox(height: 12),
+                      if (list.isEmpty)
+                        Padding(
+                          padding: EdgeInsets.only(top: 80),
+                          child: Center(
+                            child: Text(
+                              'No devices registered. Add a Bluetooth scale for shift counts or a PourMetrics coaster for continuous monitoring.',
+                              style: AppTextStyles.caption,
+                            ),
+                          ),
+                        )
+                      else
+                        ...list.map(
+                          (device) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _DeviceCard(data: device),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -221,6 +254,7 @@ class _DeviceCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = data['id']?.toString() ?? '';
+    final bluetooth = data['bluetoothIdentifier'] != null;
     final name =
         data['coasterName'] as String? ??
         data['barLocation'] as String? ??
@@ -255,8 +289,7 @@ class _DeviceCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Type: ${data['kind'] ?? 'Coaster'}'),
-          if (ref.watch(authProvider).valueOrNull?.role == 'Admin' &&
-              data['bluetoothIdentifier'] == null)
+          if (ref.can('devices.manage') && data['bluetoothIdentifier'] == null)
             TextButton.icon(
               icon: const Icon(Icons.settings_input_component),
               label: Text(
@@ -310,7 +343,11 @@ class _DeviceCard extends ConsumerWidget {
                 ),
               ),
               _StatusPill(
-                label: online ? 'Online' : 'Offline',
+                label: bluetooth
+                    ? 'Bluetooth scale'
+                    : online
+                    ? 'Online'
+                    : 'Offline',
                 color: online ? AppColors.success : AppColors.error,
               ),
             ],
@@ -386,7 +423,7 @@ class _DeviceCard extends ConsumerWidget {
                   icon: const Icon(Icons.visibility_outlined),
                   label: const Text('View bottle'),
                 ),
-              if (!online)
+              if (!online && !bluetooth)
                 TextButton.icon(
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(

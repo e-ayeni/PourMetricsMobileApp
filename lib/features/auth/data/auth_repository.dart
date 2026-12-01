@@ -1,4 +1,4 @@
-import 'dart:convert';
+import '../../../core/utils/token_role.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/api_constants.dart';
@@ -39,21 +39,7 @@ class AuthRepository {
     }
   }
 
-  /// Extracts the `role` claim from a JWT payload without a third-party package.
-  String _extractRole(String token) {
-    try {
-      final parts = token.split('.');
-      if (parts.length != 3) return 'Viewer';
-      var payload = parts[1];
-      // Base64Url → Base64 padding
-      payload = base64Url.normalize(payload);
-      final decoded = utf8.decode(base64Url.decode(payload));
-      final map = jsonDecode(decoded) as Map<String, dynamic>;
-      return (map['role'] as String?) ?? 'Viewer';
-    } catch (_) {
-      return 'Viewer';
-    }
-  }
+  String _extractRole(String token) => tokenRole(token);
 }
 
 final authRepositoryProvider = Provider<AuthRepository>(

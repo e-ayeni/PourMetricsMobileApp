@@ -1,3 +1,4 @@
+import '../utils/token_role.dart';
 import 'dart:convert';
 import '../../features/auth/domain/session_policy.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -66,7 +67,10 @@ class SecureStorage {
   String? get cachedRole => _cachedRole;
 
   Future<void> loadCache() async {
-    _cachedRole = await _storage.read(key: _roleKey);
+    final token = await _storage.read(key: _accessTokenKey);
+    _cachedRole = token == null ? null : tokenRole(token);
+    if (_cachedRole != null)
+      await _storage.write(key: _roleKey, value: _cachedRole);
   }
 
   Future<void> updateAccessToken(String token) async {

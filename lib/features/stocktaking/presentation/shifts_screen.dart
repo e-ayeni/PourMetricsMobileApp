@@ -1,9 +1,9 @@
+import '../../auth/providers/permissions_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/monitoring_provider.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../data/stocktake_repository.dart';
 
 class ShiftsScreen extends ConsumerStatefulWidget {
@@ -229,10 +229,7 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                 ? null
                                 : (v) => setState(() => _device = v),
                           ),
-                          if ([
-                            'Admin',
-                            'SuperAdmin',
-                          ].contains(ref.watch(authProvider).valueOrNull?.role))
+                          if (ref.can('devices.manage'))
                             TextButton.icon(
                               icon: const Icon(Icons.bluetooth_searching),
                               label: const Text('Add Bluetooth scale'),
@@ -274,9 +271,12 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                           ),
                           FilledButton(
                             onPressed:
-                                _busy || _device == null || _location == null
-                                    ? null
-                                    : _start,
+                                _busy ||
+                                    !ref.can('counts.perform') ||
+                                    _device == null ||
+                                    _location == null
+                                ? null
+                                : _start,
                             child: const Text('Start opening count'),
                           ),
                         ],

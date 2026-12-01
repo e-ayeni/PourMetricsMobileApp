@@ -1,3 +1,4 @@
+import '../../auth/providers/permissions_provider.dart';
 import '../../catalogue/presentation/catalogue_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,6 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/dio_provider.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../providers/inventory_provider.dart';
 import 'detail_widgets.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
@@ -122,8 +122,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       final changes = {
         'name': _nameCtrl.text.trim(),
         'category': _categoryCtrl.text.trim(),
-        'barcode':
-            _barcodeCtrl.text.trim().isEmpty ? null : _barcodeCtrl.text.trim(),
+        'barcode': _barcodeCtrl.text.trim().isEmpty
+            ? null
+            : _barcodeCtrl.text.trim(),
         'emptyWeightG': empty,
         'fullWeightG': full,
         'bottleVolumeMl': double.tryParse(_bottleVolumeCtrl.text) ?? 700.0,
@@ -147,14 +148,17 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       setState(() => _editing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Product updated'),
-            backgroundColor: AppColors.success),
+          content: Text('Product updated'),
+          backgroundColor: AppColors.success,
+        ),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Failed to save'), backgroundColor: AppColors.error),
+          content: Text('Failed to save'),
+          backgroundColor: AppColors.error,
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -163,7 +167,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = ref.watch(authProvider).valueOrNull?.role == 'Admin';
+    final isAdmin = ref.can('inventory.configure');
 
     return FutureBuilder<Response<dynamic>>(
       future: ref
@@ -192,15 +196,17 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         final density = (d['liquidDensityGPerMl'] as num?)?.toDouble() ?? 0.789;
         final referenceTemp = (d['referenceTemperatureC'] as num?)?.toDouble();
         final pourMl = (d['standardPourMl'] as num?)?.toDouble() ?? 0;
-        final toleranceMode =
-            normalizePourToleranceMode(d['pourToleranceMode']);
+        final toleranceMode = normalizePourToleranceMode(
+          d['pourToleranceMode'],
+        );
         final toleranceMl = (d['pourToleranceMl'] as num?)?.toDouble() ?? 0;
         final tolerancePercent =
             (d['pourTolerancePercent'] as num?)?.toDouble() ?? 0;
         final price = (d['sellingPricePerShot'] as num?)?.toDouble() ?? 0;
         final costRaw = d['costPricePerBottle'];
-        final cost =
-            costRaw != null ? '\$${(costRaw as num).toStringAsFixed(2)}' : '—';
+        final cost = costRaw != null
+            ? '\$${(costRaw as num).toStringAsFixed(2)}'
+            : '—';
         final currency = d['currency'] as String? ?? 'NGN';
 
         return Scaffold(
@@ -216,12 +222,17 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.primaryDark))
-                            : const Text('Save',
+                                  strokeWidth: 2,
+                                  color: AppColors.primaryDark,
+                                ),
+                              )
+                            : const Text(
+                                'Save',
                                 style: TextStyle(
-                                    color: AppColors.primaryDark,
-                                    fontWeight: FontWeight.w700)),
+                                  color: AppColors.primaryDark,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                       )
                     : IconButton(
                         icon: const Icon(Icons.edit),
@@ -247,9 +258,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   child: Text(
                     name.isNotEmpty ? name[0].toUpperCase() : '?',
                     style: const TextStyle(
-                        fontSize: 30,
-                        color: AppColors.primaryDark,
-                        fontWeight: FontWeight.w700),
+                      fontSize: 30,
+                      color: AppColors.primaryDark,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -257,181 +269,246 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               Center(child: Text(category, style: AppTextStyles.caption)),
               const SizedBox(height: 28),
               if (d['imageUrl'] != null) CatalogueImage(data: d),
-              InfoSection(title: 'Product Info', rows: [
-                if (_editing) ...[
-                  EditRow(
+              InfoSection(
+                title: 'Product Info',
+                rows: [
+                  if (_editing) ...[
+                    EditRow(
                       label: 'Name',
                       child: TextFormField(
-                          controller: _nameCtrl,
-                          decoration: const InputDecoration())),
-                  EditRow(
+                        controller: _nameCtrl,
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                    EditRow(
                       label: 'Category',
                       child: TextFormField(
-                          controller: _categoryCtrl,
-                          decoration: const InputDecoration())),
-                  EditRow(
+                        controller: _categoryCtrl,
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                    EditRow(
                       label: 'Barcode',
                       child: TextFormField(
-                          controller: _barcodeCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration())),
-                ] else ...[
-                  InfoRow(label: 'Name', value: name),
-                  InfoRow(label: 'Category', value: category),
-                  InfoRow(label: 'Barcode', value: barcode, mono: true),
+                        controller: _barcodeCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                  ] else ...[
+                    InfoRow(label: 'Name', value: name),
+                    InfoRow(label: 'Category', value: category),
+                    InfoRow(label: 'Barcode', value: barcode, mono: true),
+                  ],
                 ],
-              ]),
+              ),
               const SizedBox(height: 16),
-              InfoSection(title: 'Weights', rows: [
-                if (_editing) ...[
-                  EditRow(
+              InfoSection(
+                title: 'Weights',
+                rows: [
+                  if (_editing) ...[
+                    EditRow(
                       label: 'Empty (g)',
                       child: TextFormField(
-                          controller: _emptyWeightCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                  EditRow(
+                        controller: _emptyWeightCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                    EditRow(
                       label: 'Full (g)',
                       child: TextFormField(
-                          controller: _fullWeightCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                ] else ...[
-                  InfoRow(
+                        controller: _fullWeightCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                  ] else ...[
+                    InfoRow(
                       label: 'Empty Weight',
-                      value: '${emptyG.toStringAsFixed(0)} g'),
-                  InfoRow(
+                      value: '${emptyG.toStringAsFixed(0)} g',
+                    ),
+                    InfoRow(
                       label: 'Full Weight',
-                      value: '${fullG.toStringAsFixed(0)} g'),
+                      value: '${fullG.toStringAsFixed(0)} g',
+                    ),
+                  ],
                 ],
-              ]),
+              ),
               const SizedBox(height: 16),
-              InfoSection(title: 'Calibration Model', rows: [
-                if (_editing) ...[
-                  EditRow(
+              InfoSection(
+                title: 'Calibration Model',
+                rows: [
+                  if (_editing) ...[
+                    EditRow(
                       label: 'Bottle Volume (ml)',
                       child: TextFormField(
-                          controller: _bottleVolumeCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                  EditRow(
+                        controller: _bottleVolumeCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                    EditRow(
                       label: 'Density (g/ml)',
                       child: TextFormField(
-                          controller: _densityCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                  EditRow(
+                        controller: _densityCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                    EditRow(
                       label: 'Reference Temp (C)',
                       child: TextFormField(
-                          controller: _referenceTemperatureCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                ] else ...[
-                  InfoRow(
+                        controller: _referenceTemperatureCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                  ] else ...[
+                    InfoRow(
                       label: 'Bottle Volume',
-                      value: '${bottleVolume.toStringAsFixed(0)} ml'),
-                  InfoRow(label: 'Density', value: density.toStringAsFixed(3)),
-                  InfoRow(
+                      value: '${bottleVolume.toStringAsFixed(0)} ml',
+                    ),
+                    InfoRow(
+                      label: 'Density',
+                      value: density.toStringAsFixed(3),
+                    ),
+                    InfoRow(
                       label: 'Reference Temp',
                       value: referenceTemp == null
                           ? '—'
-                          : '${referenceTemp.toStringAsFixed(1)} C'),
+                          : '${referenceTemp.toStringAsFixed(1)} C',
+                    ),
+                  ],
                 ],
-              ]),
+              ),
               const SizedBox(height: 16),
-              InfoSection(title: 'Pour & Tolerance', rows: [
-                if (_editing) ...[
-                  EditRow(
+              InfoSection(
+                title: 'Pour & Tolerance',
+                rows: [
+                  if (_editing) ...[
+                    EditRow(
                       label: 'Standard Pour (ml)',
                       child: TextFormField(
-                          controller: _standardPourCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                  EditRow(
-                    label: 'Tolerance Mode',
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _toleranceMode,
-                      decoration: const InputDecoration(),
-                      items: pourToleranceModeOptions
-                          .map((mode) => DropdownMenuItem(
+                        controller: _standardPourCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                    EditRow(
+                      label: 'Tolerance Mode',
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _toleranceMode,
+                        decoration: const InputDecoration(),
+                        items: pourToleranceModeOptions
+                            .map(
+                              (mode) => DropdownMenuItem(
                                 value: mode,
                                 child: Text(mode),
-                              ))
-                          .toList(),
-                      onChanged: (value) =>
-                          setState(() => _toleranceMode = value!),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) =>
+                            setState(() => _toleranceMode = value!),
+                      ),
                     ),
-                  ),
-                  EditRow(
+                    EditRow(
                       label: 'Tolerance (ml)',
                       child: TextFormField(
-                          controller: _toleranceMlCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                  EditRow(
+                        controller: _toleranceMlCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                    EditRow(
                       label: 'Tolerance (%)',
                       child: TextFormField(
-                          controller: _tolerancePercentCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                ] else ...[
-                  InfoRow(
+                        controller: _tolerancePercentCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                  ] else ...[
+                    InfoRow(
                       label: 'Standard Pour',
-                      value: '${pourMl.toStringAsFixed(0)} ml'),
-                  InfoRow(label: 'Tolerance Mode', value: toleranceMode),
-                  InfoRow(
+                      value: '${pourMl.toStringAsFixed(0)} ml',
+                    ),
+                    InfoRow(label: 'Tolerance Mode', value: toleranceMode),
+                    InfoRow(
                       label: 'Tolerance (ml)',
-                      value: toleranceMl.toStringAsFixed(1)),
-                  InfoRow(
+                      value: toleranceMl.toStringAsFixed(1),
+                    ),
+                    InfoRow(
                       label: 'Tolerance (%)',
-                      value: '${(tolerancePercent * 100).toStringAsFixed(0)}%'),
+                      value: '${(tolerancePercent * 100).toStringAsFixed(0)}%',
+                    ),
+                  ],
                 ],
-              ]),
+              ),
               const SizedBox(height: 16),
-              InfoSection(title: 'Pricing', rows: [
-                if (_editing) ...[
-                  EditRow(
+              InfoSection(
+                title: 'Pricing',
+                rows: [
+                  if (_editing) ...[
+                    EditRow(
                       label: 'Selling Price / Shot',
                       child: TextFormField(
-                          controller: _sellingPriceCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                  EditRow(
+                        controller: _sellingPriceCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
+                    ),
+                    EditRow(
                       label: 'Cost / Bottle (optional)',
                       child: TextFormField(
-                          controller: _costPriceCtrl,
-                          keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true),
-                          decoration: const InputDecoration())),
-                  EditRow(
-                    label: 'Currency',
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _currency,
-                      decoration: const InputDecoration(),
-                      items: const ['NGN', 'USD', 'GBP', 'EUR', 'ZAR']
-                          .map(
-                              (c) => DropdownMenuItem(value: c, child: Text(c)))
-                          .toList(),
-                      onChanged: (v) => setState(() => _currency = v!),
+                        controller: _costPriceCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(),
+                      ),
                     ),
-                  ),
-                ] else ...[
-                  InfoRow(
+                    EditRow(
+                      label: 'Currency',
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _currency,
+                        decoration: const InputDecoration(),
+                        items: const ['NGN', 'USD', 'GBP', 'EUR', 'ZAR']
+                            .map(
+                              (c) => DropdownMenuItem(value: c, child: Text(c)),
+                            )
+                            .toList(),
+                        onChanged: (v) => setState(() => _currency = v!),
+                      ),
+                    ),
+                  ] else ...[
+                    InfoRow(
                       label: 'Selling Price',
-                      value: '\$${price.toStringAsFixed(2)} / shot'),
-                  InfoRow(label: 'Cost / Bottle', value: cost),
-                  InfoRow(label: 'Currency', value: currency),
+                      value: '\$${price.toStringAsFixed(2)} / shot',
+                    ),
+                    InfoRow(label: 'Cost / Bottle', value: cost),
+                    InfoRow(label: 'Currency', value: currency),
+                  ],
                 ],
-              ]),
+              ),
             ],
           ),
         );
