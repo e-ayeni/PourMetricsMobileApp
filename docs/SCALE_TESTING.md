@@ -295,3 +295,17 @@ See the backend repository's SESSION_SECURITY.md for implementation and verifica
 Install the new release APK over the current test app. This corrects native LeFu initialisation not completing its Flutter method call and moves Android permission requests before SDK initialisation. The manifest already contained Bluetooth permissions; declarations alone did not fix this sequence. Native errors now produce fixed, credential-safe messages rather than forwarding SDK exception text.
 
 Open Devices → Add device → Bluetooth scale → Find Bluetooth scale. Allow Nearby devices when prompted (location on older Android), turn on the scale, select grams and close other apps using it. Check whether LFSc appears, select it, verify changing gram readings, and save the venue station. Hardware reception is not confirmed by automated tests. If startup still fails, report the exact displayed error/reference; do not share SDK keys or configuration contents.
+
+## Release parser correction — build 1.0.0+5
+
+The deployed key/configuration pair was validated in memory: it decrypts to valid JSON containing one device definition. No credential/configuration values were printed or written to the repository. The previous release APK stripped generic type metadata required by LeFu's relocated Gson parser; the library now supplies consumer keep rules. Android permission declarations and the supplied keys are unchanged.
+
+Run the packaged-parser check after building a release:
+
+```sh
+python3 scripts/verify_lefu_release.py --apkanalyzer "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/apkanalyzer" --apk build/app/outputs/flutter-apk/app-release.apk
+```
+
+The SDK's credential-printing decryption helper is bypassed by a compatible private decoder. Its pure-Java fixture check can be compiled with javac and run as `com.example.pp_bluetooth_kit_flutter.LefuConfigurationDecoderCheck` using the main decoder and test source. All fixtures contain synthetic keys only.
+
+Physical verification remains Devices → Add device → Bluetooth scale → Find Bluetooth scale. Install over the existing test app and verify LFSc discovery and live readings before treating hardware integration as accepted.

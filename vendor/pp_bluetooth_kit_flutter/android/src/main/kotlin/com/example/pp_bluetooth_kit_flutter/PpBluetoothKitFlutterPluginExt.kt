@@ -1,6 +1,7 @@
 package com.example.pp_bluetooth_kit_flutter
 
 import android.content.Context
+import android.util.Base64
 import com.lefu.ppbase.PPSDKKit
 import com.lefu.ppbase.util.OnLogCallBack
 import com.peng.ppscale.PPBluetoothKit
@@ -25,7 +26,12 @@ fun PpBluetoothKitFlutterPlugin.initSDK(
     encryptStr: String
 ) {
     disableSensitiveSdkLogging()
-    PPBluetoothKit.setNetConfig(context, appKey, appSecret, encryptStr)
+    // setNetConfig's internal helper prints raw credentials to System.out.
+    // Preserve its format without invoking that logging path.
+    val configJson = LefuConfigurationDecoder.decode(appKey, appSecret, encryptStr) {
+        Base64.decode(it, Base64.DEFAULT)
+    }
+    PPBluetoothKit.setDeviceConfigJsonStr(context, configJson)
 }
 
 fun PpBluetoothKitFlutterPlugin.setDeviceSetting(context: Context, encryptStr: String) {
