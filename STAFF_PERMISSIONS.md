@@ -4,7 +4,7 @@
 
 Staff operational permissions apply across the business. Existing venue-specific receiving rules are still required in addition to `stock.receive`. Venue subscriptions still control continuous monitoring. Device and POS machine authentication remains separate.
 
-The canonical catalogue is `PourMetrics.Shared/Permissions/PermissionContracts.cs`. It defines 24 permissions covering inventory, receiving/movements/adjustments, bottle retirement, empty-bottle measurements, labels, devices, counting, approval/overrides, reports/export, live monitoring, alerts, POS, sales imports, venues/areas and table service.
+The canonical catalogue is `PourMetrics.Shared/Permissions/PermissionContracts.cs`. It defines 31 permissions covering inventory, receiving/movements/adjustments, bottle retirement, empty-bottle measurements, labels, devices, counting, approval/overrides, reports/export, live monitoring, alerts, POS, sales imports, venues/areas and table service.
 
 Roles are starting presets. Admin and platform SuperAdmin retain their full operational access. Manager has the operational preset but needs an explicit grant to manage devices, configure products/pricing, manage labels, configure alerts, manage POS or manage venues. Viewer starts with inventory read access. Existing venue-specific receiving grants are preserved for users using role defaults.
 
@@ -46,3 +46,7 @@ Android declares legacy Bluetooth permissions through SDK 30 and scan/connect/ad
 iOS Runner Info.plist includes NSBluetoothAlwaysUsageDescription and NSBluetoothPeripheralUsageDescription. The native LeFu SDK handles CoreBluetooth authorisation. This is a source/configuration check, not an iPhone hardware test.
 
 App-level Manage devices permission is independent of OS Bluetooth permission: both are needed to register a scale. Flutter refreshes the staff permission response when returning to the foreground and when refreshing Devices.
+
+## QR issuance and receiving approval
+
+See [Controlled stock receiving](docs/CONTROLLED_STOCK_RECEIVING.md). Stock → Deliveries & QR labels provides delivery setup/approval, independent exceptions and QR batches. Existing venue receiving grants remain required.

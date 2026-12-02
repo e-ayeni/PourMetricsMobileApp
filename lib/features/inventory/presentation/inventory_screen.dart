@@ -89,6 +89,21 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                   icon: const Icon(Icons.search),
                   label: const Text('Find liquor'),
                 ),
+                if ([
+                  'stock.receive',
+                  'deliveries.view',
+                  'deliveries.manage',
+                  'deliveries.approve',
+                  'receiving.exceptions.approve',
+                  'qr.view',
+                  'qr.issue',
+                  'qr.print',
+                ].any(ref.can))
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/inventory/stock-controls'),
+                    icon: const Icon(Icons.local_shipping_outlined),
+                    label: const Text('Deliveries & QR labels'),
+                  ),
                 if (ref.can('tare.measure'))
                   OutlinedButton.icon(
                     onPressed: () =>

@@ -104,6 +104,18 @@ class ReceivingReferenceFake extends ReceivingRepository {
   ReceivingReferenceFake() : super(Dio(), NoCache());
   int barcodeLookups = 0;
   @override
+  Future<List<Map<String, dynamic>>> deliveries(String venue) async => [
+    {
+      'id': 'delivery-1',
+      'reference': 'PO-1',
+      'supplier': 'Supplier',
+      'status': 'Approved',
+      'approvedBy': 'purchaser',
+      'lines': <dynamic>[],
+      'received': <String, dynamic>{},
+    },
+  ];
+  @override
   Future<String> currentUserId() async => 'receiver';
   @override
   Future<Map<String, dynamic>> access(String venue) async => {
@@ -403,6 +415,7 @@ void main() {
       await tester.tap(find.text('Use this product'));
       await tester.pumpAndSettle();
       expect(receiving.barcodeLookups, 2);
+      await tester.scrollUntilVisible(find.text('Scan QR sticker for this bottle'),180,scrollable:find.byType(Scrollable).first);
       expect(find.text('Scan QR sticker for this bottle'), findsOneWidget);
     },
   );

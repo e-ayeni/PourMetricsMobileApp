@@ -1,3 +1,7 @@
+# Current receiving policy
+
+The delivery/approval rules in [Controlled stock receiving](CONTROLLED_STOCK_RECEIVING.md) supersede unrestricted confirmation described below. New receipts require an independently approved delivery or an independently approved exception.
+
 # QR stock receiving in Flutter
 
 Updated 20 November 2026. The full cross-system design and API contract are in the backend

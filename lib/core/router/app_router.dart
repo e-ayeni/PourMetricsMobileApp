@@ -1,3 +1,4 @@
+import '../../features/receiving/presentation/stock_controls_screen.dart';
 import '../../features/auth/providers/permissions_provider.dart';
 import '../../features/catalogue/presentation/catalogue_screen.dart';
 import '../../features/receiving/presentation/receive_stock_screen.dart';
@@ -22,7 +23,6 @@ import '../../features/devices/presentation/device_setup_screen.dart';
 import '../../features/devices/presentation/claim_coaster_screen.dart';
 import '../../features/inventory/presentation/inventory_screen.dart';
 import '../../features/inventory/presentation/add_product_screen.dart';
-import '../../features/inventory/presentation/register_bottle_screen.dart';
 import '../../features/inventory/presentation/bottle_detail_screen.dart';
 import '../../features/inventory/presentation/product_detail_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
@@ -182,18 +182,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/inventory/register-bottle',
-        builder: (context, state) {
-          final query = state.uri.queryParameters;
-          return RegisterBottleScreen(
-            prefillProductId: query['productId'],
-            prefillProductName: query['productName'],
-            prefillRfidTag: query['rfidTag'],
-            prefillVenueId: query['venueId'],
-            prefillVenueName: query['venueName'],
-            prefillDeviceId: query['deviceId'],
-            prefillDeviceName: query['deviceName'],
-          );
-        },
+        builder: (context, state) => const ReceiveStockScreen(),
+      ),
+      GoRoute(
+        path: '/inventory/stock-controls',
+        builder: (context, state) => const StockControlsScreen(),
       ),
     ],
   );
