@@ -1,3 +1,4 @@
+import '../../features/receiving/presentation/rfid_tags_screen.dart';
 import '../../features/receiving/presentation/stock_controls_screen.dart';
 import '../../features/auth/providers/permissions_provider.dart';
 import '../../features/catalogue/presentation/catalogue_screen.dart';
@@ -183,6 +184,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/inventory/register-bottle',
         builder: (context, state) => const ReceiveStockScreen(),
+      ),
+      GoRoute(
+        path: '/inventory/rfid-tags',
+        builder: (context, state) => const RfidTagsScreen(),
       ),
       GoRoute(
         path: '/inventory/stock-controls',

@@ -42,6 +42,7 @@ String? permissionForMobilePath(String path) {
       path == '/devices/claim' ||
       path == '/devices/setup')
     return 'devices.manage';
+  if (path == '/inventory/rfid-tags') return 'labels.manage';
   if (path == '/inventory/empty-bottle-weight') return 'tare.measure';
   if (path == '/inventory/stock-areas' || path == '/inventory/stock-setup')
     return 'stock.move';

@@ -23,7 +23,7 @@ Business Admin assigns business-wide permissions in Team → Permissions. Existi
 | `receiving.exceptions.approve` | Approve or reject another receiver's exact pending request |
 | `stock.receive` | Receive stock, subject to the existing venue receiving grant |
 
-Admin/SuperAdmin retain all permissions. Manager defaults include QR/delivery viewing, but do not include QR issuance/printing, delivery preparation/approval or exception approval. Grant these explicitly when appropriate. Custom permission sets replace defaults; existing custom sets do not automatically gain new permissions. Legacy `labels.manage` alone does not grant the new QR controls.
+Admin/SuperAdmin retain all permissions. Manager defaults include QR/delivery viewing, but do not include QR issuance/printing, delivery preparation/approval or exception approval. Grant these explicitly when appropriate. Custom permission sets replace defaults; existing custom sets do not automatically gain new permissions. `labels.manage` manages purchased RFID IDs and does not grant QR controls. See [RFID registration](RFID_REGISTRATION.md).
 
 A delivery preparer may also approve its draft if granted both permissions. The person who approved the delivery cannot receive against that approval. A receiver cannot approve or reject their own exception, even with Admin rights. An independent exception approver may explicitly approve a departure from delivery limits; that decision is recorded.
 
@@ -49,7 +49,7 @@ Manufacturer barcodes identify a product/pack size, not a unique bottle or its a
 - Serializable transactions, delivery/location versions and label reservation concurrency protect against simultaneous receipts consuming the same remaining quantity or QR code. A conflict returns 409; reload and retry the identical receipt.
 - Pending, accepted and rejected states cannot produce duplicate inventory on network retries. Flutter retains the original receipt ID, payload and operation in account/venue-scoped storage after an uncertain response. A retry of an exception stays an exception. Receiving still needs server validation; this is not unrestricted offline stock authorisation. Existing offline count acceptance/sync remains unchanged.
 - Current permissions, active users, tenant, venue and receiving rules are checked server-side. Revoking receiving access prevents a pending request from being accepted until authorisation is resolved.
-- Direct new-bottle creation through `POST /bottles` returns 409 and directs clients to controlled receiving. Old mobile registration routes now lead to Receive stock. Legacy RFID batch administration does not bypass QR receiving approval.
+- Direct new-bottle creation through `POST /bottles` returns 409 and directs clients to controlled receiving. Old mobile registration routes now lead to Receive stock. RFID registration/linking does not bypass QR receiving approval.
 - Existing bottles and receipts are preserved. Exact retries of already accepted legacy receipts remain valid. New requests from older apps without an approved delivery must use the updated app/exception flow.
 - Audit events cover issuance, confirmation, PDF/CSV exports, delivery creation/approval/closure, exception request/approval/rejection and accepted stock. Web exposes the most recent 200 stock-control events for the venue. This is an application audit trail, not an externally immutable ledger.
 

@@ -238,16 +238,21 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                 rows: [
                   if (_editing) ...[
                     EditRow(
-                      label: 'RFID Tag',
+                      label: 'Bottle QR identifier',
                       child: TextFormField(
                         controller: _rfidCtrl,
+                        readOnly: true,
                         decoration: const InputDecoration(
                           prefixIcon: Icon(Icons.nfc),
                         ),
                       ),
                     ),
                   ] else ...[
-                    InfoRow(label: 'RFID Tag', value: rfid, mono: true),
+                    InfoRow(
+                      label: 'Bottle QR identifier',
+                      value: rfid,
+                      mono: true,
+                    ),
                   ],
                   InfoRow(label: 'Product', value: product),
                   InfoRow(

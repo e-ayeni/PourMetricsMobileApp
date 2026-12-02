@@ -104,6 +104,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
                     icon: const Icon(Icons.local_shipping_outlined),
                     label: const Text('Deliveries & QR labels'),
                   ),
+                if (ref.can('labels.manage'))
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/inventory/rfid-tags'),
+                    icon: const Icon(Icons.sensors),
+                    label: const Text('RFID tags'),
+                  ),
                 if (ref.can('tare.measure'))
                   OutlinedButton.icon(
                     onPressed: () =>

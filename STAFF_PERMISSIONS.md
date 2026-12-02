@@ -50,3 +50,7 @@ App-level Manage devices permission is independent of OS Bluetooth permission: b
 ## QR issuance and receiving approval
 
 See [Controlled stock receiving](docs/CONTROLLED_STOCK_RECEIVING.md). Stock → Deliveries & QR labels provides delivery setup/approval, independent exceptions and QR batches. Existing venue receiving grants remain required.
+
+## Purchased RFID tags
+
+Stock → RFID tags registers actual purchased hardware IDs and links them to received bottles. `labels.manage` is displayed as Register and link RFID tags. See [RFID registration](docs/RFID_REGISTRATION.md). Managers need an explicit grant.
