@@ -21,3 +21,9 @@ are reproducible on developer machines and CI builds.
 When updating upstream, preserve these changes and check initialization and
 configuration replacement paths on both platforms. SDK credentials still reach
 the native SDK in application memory. This patch addresses log exposure.
+
+## Android initialisation completion (2 December 2026)
+
+The native `initSDK` handler now completes its method-channel result on success, invalid input, permission failure and SDK exceptions. Previously, success never replied, leaving Flutter awaiting initialisation rather than starting discovery. Failure replies use fixed error codes/messages and never forward vendor exception details.
+
+Flutter requests Android scan/connect/advertise (or legacy location) permissions before initialising the SDK, which registers Bluetooth state listeners. Preserve this order when updating the integration. iOS already replies to successful initialisation.

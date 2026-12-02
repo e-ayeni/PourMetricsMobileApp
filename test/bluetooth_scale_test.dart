@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:pp_bluetooth_kit_flutter/channel/pp_bluetooth_kit_flutter_platform_interface.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_body_base_model.dart';
 import 'package:pp_bluetooth_kit_flutter/model/pp_device_model.dart';
@@ -61,10 +63,14 @@ class CaptureRepository extends StocktakeRepository {
 
 class PermissionPlatform extends PPBluetoothKitFlutterPlatform {
   int scanCalls = 0;
+  void Function()? onInitialize;
+  PlatformException? initFailure;
   final initializedKeys = <String>[];
   late void Function(PPBlePermissionState) permissionChanged;
   @override
   Future<void> initSDK(String key, String secret, String config) async {
+    onInitialize?.call();
+    if (initFailure != null) throw initFailure!;
     initializedKeys.add(key);
   }
 
@@ -96,6 +102,86 @@ class PermissionPlatform extends PPBluetoothKitFlutterPlatform {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'Android requests Bluetooth access before native initialisation and scanning',
+    () async {
+      final previous = PPBluetoothKitFlutterPlatform.instance;
+      final platform = PermissionPlatform();
+      final requested = <int>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('flutter.baseflow.com/permissions/methods');
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'requestPermissions') {
+          requested.addAll(List<int>.from(call.arguments as List));
+          return {for (final value in requested) value: 1};
+        }
+        return null;
+      });
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      PPBluetoothKitFlutterPlatform.instance = platform;
+      platform.onInitialize = () {
+        expect(
+          requested,
+          containsAll([
+            Permission.bluetoothScan.value,
+            Permission.bluetoothConnect.value,
+            Permission.bluetoothAdvertise.value,
+          ]),
+        );
+      };
+      final scale = LefuScaleController(
+        loadConfiguration: () async => const LefuConfiguration(
+          appKey: 'test',
+          appSecret: 'secret',
+          configContent: 'configuration',
+        ),
+      );
+      try {
+        await scale.scan();
+        expect(platform.scanCalls, 1);
+        expect(platform.initializedKeys, ['test']);
+      } finally {
+        scale.dispose();
+        PPBluetoothKitFlutterPlatform.instance = previous;
+        debugDefaultTargetPlatformOverride = null;
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+    },
+  );
+  test(
+    'Native initialisation failure is actionable and never reveals secret details',
+    () async {
+      final previous = PPBluetoothKitFlutterPlatform.instance;
+      final platform = PermissionPlatform()
+        ..initFailure = PlatformException(
+          code: 'LEFU_INITIALIZATION_FAILED',
+          message: 'SECRET-KEY',
+          details: 'PRIVATE-CONFIG',
+        );
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      PPBluetoothKitFlutterPlatform.instance = platform;
+      final scale = LefuScaleController(
+        loadConfiguration: () async => const LefuConfiguration(
+          appKey: 'test',
+          appSecret: 'secret',
+          configContent: 'configuration',
+        ),
+      );
+      try {
+        await scale.scan();
+        expect(scale.scanning, false);
+        expect(platform.scanCalls, 0);
+        expect(scale.error, contains('LEFU_INITIALIZATION_FAILED'));
+        expect(scale.error, isNot(contains('SECRET-KEY')));
+        expect(scale.error, isNot(contains('PRIVATE-CONFIG')));
+      } finally {
+        scale.dispose();
+        PPBluetoothKitFlutterPlatform.instance = previous;
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
   test(
     'initial Bluetooth permission notification does not cancel the permission flow',
     () async {

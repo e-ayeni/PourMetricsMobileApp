@@ -1,6 +1,6 @@
 # First CK809BLE scale test — QR counts and offline acceptance
 
-Updated 30 November 2026. These are physical-phone tests, not simulator acceptance results.
+Updated 2 December 2026. These are physical-phone tests, not simulator acceptance results.
 Implementation and automated checks do not prove the supplier's firmware/configuration or accuracy.
 
 ## What is now implemented
@@ -289,3 +289,9 @@ secrets; sign in online to retrieve them again. The new APK retains PeripheralHa
 Session metadata/tokens use platform secure storage; native clients use bearer/refresh tokens,
 not browser cookies. Android backup is disabled and iOS keychain items are device-only/unlocked.
 See the backend repository's SESSION_SECURITY.md for implementation and verification details.
+
+## Android scan startup correction — build 1.0.0+4
+
+Install the new release APK over the current test app. This corrects native LeFu initialisation not completing its Flutter method call and moves Android permission requests before SDK initialisation. The manifest already contained Bluetooth permissions; declarations alone did not fix this sequence. Native errors now produce fixed, credential-safe messages rather than forwarding SDK exception text.
+
+Open Devices → Add device → Bluetooth scale → Find Bluetooth scale. Allow Nearby devices when prompted (location on older Android), turn on the scale, select grams and close other apps using it. Check whether LFSc appears, select it, verify changing gram readings, and save the venue station. Hardware reception is not confirmed by automated tests. If startup still fails, report the exact displayed error/reference; do not share SDK keys or configuration contents.

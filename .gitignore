@@ -49,3 +49,6 @@ app.*.map.json
 
 # Developer-machine HarmonyOS SDK path
 /vendor/pp_bluetooth_kit_flutter/ohos/local.properties
+
+# Kotlin compiler session files
+/android/.kotlin/

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../core/providers/dio_provider.dart';
@@ -143,8 +144,8 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await _transportCleanup;
       if (_disposed || !scanning || generation != _scanGeneration) return;
-      await _initialize(generation);
-      if (_disposed || !scanning || generation != _scanGeneration) return;
+      // Request Android permissions before native SDK initialisation, which
+      // registers Bluetooth state listeners and can require CONNECT permission.
       if (defaultTargetPlatform == TargetPlatform.android) {
         scanStatus = 'Checking nearby-device permissions…';
         _changed();
@@ -167,6 +168,8 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
           );
         }
       }
+      if (_disposed || !scanning || generation != _scanGeneration) return;
+      await _initialize(generation);
       if (_disposed || !scanning || generation != _scanGeneration) return;
       scanStatus = 'Searching for nearby scales…';
       _changed();
@@ -192,7 +195,9 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
           ? e.message.toString()
           : e is TimeoutException
           ? 'Scale setup timed out. Check your internet connection and try again.'
-          : 'Could not scan for scales. Check Bluetooth and permissions.';
+          : e is PlatformException
+          ? scalePlatformError(e.code)
+          : 'Bluetooth scanning could not start. Close and reopen the app, then retry.';
       await stopScan();
     }
   }
@@ -488,3 +493,15 @@ final lefuScaleProvider = ChangeNotifierProvider.autoDispose((ref) {
     },
   );
 });
+
+// Never expose native messages/details: a vendor error may contain SDK secrets.
+String scalePlatformError(String code) => switch (code) {
+  'LEFU_CONFIGURATION_INVALID' =>
+    'The scale configuration is incomplete. Contact your administrator.',
+  'LEFU_PERMISSION_DENIED' =>
+    'Bluetooth permission was denied. Allow Nearby devices in your phone settings, then retry.',
+  'LEFU_INITIALIZATION_FAILED' =>
+    'LeFu scale initialisation failed. Contact support with reference LEFU_INITIALIZATION_FAILED.',
+  _ =>
+    'The phone could not start the Bluetooth scale service. Close and reopen the app, then retry.',
+};

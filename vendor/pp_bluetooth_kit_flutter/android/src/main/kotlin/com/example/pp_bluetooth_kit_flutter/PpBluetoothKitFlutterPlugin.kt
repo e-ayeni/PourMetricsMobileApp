@@ -175,22 +175,21 @@ class PpBluetoothKitFlutterPlugin: FlutterPlugin, MethodCallHandler {
         val appSecret = params?.get("appSecret") as? String
         val deviceContent = params?.get("deviceContent") as? String
 
-        if (appKey == null) {
-          bleManager.loggerStreamHandler?.sendEvent("appKey为空")
+        if (appKey.isNullOrBlank() || appSecret.isNullOrBlank() || deviceContent.isNullOrBlank()) {
+          result.error("LEFU_CONFIGURATION_INVALID", "Scale configuration is incomplete.", null)
           return
         }
-        if (appSecret == null) {
-          bleManager.loggerStreamHandler?.sendEvent("appSecret为空")
-          return
+        try {
+          initSDK(context, appKey, appSecret, deviceContent)
+          bleManager.initSDK()
+          // Flutter awaits this call before it can start discovery.
+          result.success(null)
+        } catch (_: SecurityException) {
+          result.error("LEFU_PERMISSION_DENIED", "Bluetooth permission is required.", null)
+        } catch (_: Exception) {
+          // SDK exception messages may contain credentials or configuration.
+          result.error("LEFU_INITIALIZATION_FAILED", "Scale SDK initialisation failed.", null)
         }
-        if (deviceContent == null) {
-          bleManager.loggerStreamHandler?.sendEvent("deviceContent为空")
-          return
-        }
-
-        // 初始化SDK
-        initSDK(context, appKey, appSecret,  deviceContent)
-        bleManager.initSDK()
 
       }
       "setDeviceSetting" -> {
