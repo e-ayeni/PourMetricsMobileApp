@@ -235,9 +235,9 @@ void main() {
       expect(find.textContaining('Community record'), findsOneWidget);
     },
   );
-  for (final useOverride in [true, false]) {
+  for (final entryMode in ['manual', 'guided']) {
     testWidgets(
-      'business setup saves verified or derived density: $useOverride',
+      'both setup entries calculate density without asking staff: $entryMode',
       (tester) async {
         final repo = ReferenceFake(), adapter = ProductAdapter();
         final router = GoRouter(
@@ -253,9 +253,9 @@ void main() {
             ),
             GoRoute(
               path: '/setup',
-              builder: (context, state) => const AddProductScreen(
+              builder: (context, state) => AddProductScreen(
                 catalogueProductId: 'shared-whisky',
-                initialMode: 'manual',
+                initialMode: entryMode,
               ),
             ),
           ],
@@ -303,22 +303,6 @@ void main() {
         );
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
-        if (useOverride) {
-          await tester.ensureVisible(
-            find.text('Advanced counting and pour settings'),
-          );
-          await tester.tap(find.text('Advanced counting and pour settings'));
-          await tester.pumpAndSettle();
-          await tester.scrollUntilVisible(
-            find.byKey(const ValueKey('Density (g/ml)')),
-            180,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await tester.enterText(
-            find.byKey(const ValueKey('Density (g/ml)')),
-            '0.95',
-          );
-        }
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey('Selling price / shot')),
           180,
@@ -329,6 +313,12 @@ void main() {
           '2000',
         );
         await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('Density (g/ml)')), findsNothing);
+        await tester.ensureVisible(
+          find.text('Enter measured weights manually instead'),
+        );
+        await tester.tap(find.text('Enter measured weights manually instead'));
         await tester.pumpAndSettle();
         expect(
           tester

@@ -1,3 +1,6 @@
+import '../../scales/lefu_scale_controller.dart';
+import '../../scales/product_calibration_capture.dart';
+import '../../scales/product_calibration_panel.dart';
 import '../../../core/utils/bottle_calibration.dart';
 import '../../catalogue/data/catalogue_repository.dart';
 import '../../catalogue/presentation/catalogue_image.dart';
@@ -8,11 +11,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/providers/dio_provider.dart';
-import '../../devices/providers/devices_provider.dart';
 import '../providers/inventory_provider.dart';
 import 'barcode_scanner_screen.dart';
-
-enum _SetupMode { guided, manual }
 
 class AddProductScreen extends ConsumerStatefulWidget {
   const AddProductScreen({
@@ -45,9 +45,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   Map<String, dynamic>? _catalogueItem;
   String? _catalogueError;
   bool _barcodeChecked = false;
-  _SetupMode? _setupMode;
-  Map<String, dynamic>? _session;
-  String? _sessionError;
+  late final ProductCalibrationCapture _capture;
+  bool _manualFallback = false;
 
   late final TextEditingController _name;
   late final TextEditingController _category;
@@ -56,7 +55,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   late final TextEditingController _emptyWeight;
   late final TextEditingController _fullWeight;
   late final TextEditingController _bottleVolume;
-  late final TextEditingController _liquidDensity;
   late final TextEditingController _referenceTemperature;
   late final TextEditingController _standardPour;
   late final TextEditingController _toleranceMl;
@@ -73,11 +71,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   @override
   void initState() {
     super.initState();
-    _setupMode = switch (widget.initialMode) {
-      'guided' => _SetupMode.guided,
-      'manual' => _SetupMode.manual,
-      _ => null,
-    };
     _selectedDeviceId = widget.preselectedDeviceId;
     _selectedDeviceName = widget.preselectedDeviceName;
     _selectedVenueId = widget.preselectedVenueId;
@@ -90,7 +83,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     _emptyWeight = TextEditingController();
     _fullWeight = TextEditingController();
     _bottleVolume = TextEditingController();
-    _liquidDensity = TextEditingController();
     _referenceTemperature = TextEditingController();
     _standardPour = TextEditingController(text: '25');
     _toleranceMl = TextEditingController(text: '3');
@@ -101,7 +93,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     for (final controller in [
       _emptyWeight,
       _fullWeight,
-      _liquidDensity,
       _bottleVolume,
       _sellingPrice,
       _name,
@@ -109,9 +100,36 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       controller.addListener(_refreshForm);
     }
 
+    _capture = ProductCalibrationCapture(ref.read(lefuScaleProvider));
+    _capture.addListener(_captured);
+    _bottleVolume.addListener(_volumeChanged);
+
     if (widget.prefillBarcode != null) _barcodeChecked = true;
-    if (_setupMode != null) _step = 1;
+    if (widget.initialMode != null) _step = 1;
     if (widget.catalogueProductId != null) _loadCatalogue();
+  }
+
+  void _captured() {
+    if (_manualFallback) return;
+    final empty = _capture.emptyWeight?.toString() ?? '';
+    final full = _capture.fullWeight?.toString() ?? '';
+    if (_emptyWeight.text != empty) _emptyWeight.text = empty;
+    if (_fullWeight.text != full) _fullWeight.text = full;
+  }
+
+  void _volumeChanged() {
+    _capture.reset();
+    _emptyWeight.clear();
+    _fullWeight.clear();
+  }
+
+  void _useManual(bool value) {
+    _capture.reset();
+    setState(() {
+      _manualFallback = value;
+      _emptyWeight.clear();
+      _fullWeight.clear();
+    });
   }
 
   void _refreshForm() {
@@ -120,7 +138,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
   bool get _manualReady =>
       bottleDensity(
-            _liquidDensity.text,
+            '',
             _emptyWeight.text,
             _fullWeight.text,
             _bottleVolume.text,
@@ -145,7 +163,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       _bottleVolume.text = product['bottleVolumeMl'].toString();
       _imageUrl.text = product['imageUrl'] as String? ?? '';
       _barcode.text = (product['barcodes'] as List).first['code'] as String;
-      _liquidDensity.clear();
       _barcodeChecked = true;
       setState(() => _catalogueItem = product);
     } catch (_) {
@@ -162,6 +179,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
   @override
   void dispose() {
+    _capture.removeListener(_captured);
+    _capture.dispose();
     for (final controller in [
       _name,
       _category,
@@ -170,7 +189,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       _emptyWeight,
       _fullWeight,
       _bottleVolume,
-      _liquidDensity,
       _referenceTemperature,
       _standardPour,
       _toleranceMl,
@@ -240,9 +258,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     _imageUrl.text = existing['imageUrl'] as String? ?? '';
     _bottleVolume.text =
         (existing['bottleVolumeMl'] as num?)?.toString() ?? _bottleVolume.text;
-    _liquidDensity.text =
-        (existing['liquidDensityGPerMl'] as num?)?.toString() ??
-        _liquidDensity.text;
     _referenceTemperature.text =
         (existing['referenceTemperatureC'] as num?)?.toString() ?? '';
     _standardPour.text =
@@ -263,10 +278,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   bool _validateCurrentStep() {
     switch (_step) {
       case 0:
-        if (_setupMode == null) {
-          _showError('Choose how you want to set up this product.');
-          return false;
-        }
         return true;
       case 1:
         if (_name.text.trim().isEmpty || _category.text.trim().isEmpty) {
@@ -284,12 +295,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           _showError('Enter the shot size and selling price.');
           return false;
         }
-        if (!(_setupMode == _SetupMode.manual &&
-                _liquidDensity.text.trim().isEmpty) &&
-            !_positive(_liquidDensity.text)) {
-          _showError('Enter a valid liquid density.');
-          return false;
-        }
         final tolerancePercent = double.tryParse(_tolerancePercent.text);
         if (!_nonNegative(_toleranceMl.text) ||
             tolerancePercent == null ||
@@ -300,22 +305,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         }
         return true;
       case 3:
-        if (_setupMode == _SetupMode.manual) {
-          final empty = double.tryParse(_emptyWeight.text);
-          final full = double.tryParse(_fullWeight.text);
-          if (empty == null ||
-              full == null ||
-              empty < 0 ||
-              full <= empty ||
-              !_manualReady) {
-            _showError('Enter valid empty and full bottle weights.');
-            return false;
-          }
-        } else {
-          if ((_session?['status'] as String?) != 'FullCaptured') {
-            _showError('Capture both the empty and full bottle weights first.');
-            return false;
-          }
+        if (!_manualReady || (!_manualFallback && !_capture.complete)) {
+          _showError(
+            'Measure and accept the empty and full bottle weights first.',
+          );
+          return false;
         }
         return true;
       default:
@@ -333,7 +327,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       'imageUrl': _imageUrl.text.trim().isEmpty ? null : _imageUrl.text.trim(),
       'bottleVolumeMl': double.parse(_bottleVolume.text),
       'liquidDensityGPerMl': bottleDensity(
-        _liquidDensity.text,
+        '',
         _emptyWeight.text,
         _fullWeight.text,
         _bottleVolume.text,
@@ -358,13 +352,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     setState(() => _submitting = true);
     try {
       final dio = ref.read(dioProvider);
-      final product = _setupMode == _SetupMode.manual
-          ? await createProduct(dio, {
-              ..._buildBasePayload(),
-              'emptyWeightG': double.parse(_emptyWeight.text),
-              'fullWeightG': double.parse(_fullWeight.text),
-            })
-          : await completeProductCalibration(dio, _session!['id'] as String);
+      final product = await createProduct(dio, {
+        ..._buildBasePayload(),
+        'emptyWeightG': double.parse(_emptyWeight.text),
+        'fullWeightG': double.parse(_fullWeight.text),
+      });
       if (!mounted) return;
       if (widget.catalogueProductId != null) {
         context.pop(product);
@@ -375,50 +367,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       _showError(_extractErrorMessage(e));
     } catch (e) {
       _showError(e.toString());
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
-  }
-
-  Future<void> _startMeasurementSession() async {
-    if (!_validateStepRange(0, 2)) return;
-    if (_selectedDeviceId == null) {
-      _showError('Choose a coaster to measure this bottle.');
-      return;
-    }
-
-    setState(() {
-      _submitting = true;
-      _sessionError = null;
-    });
-
-    try {
-      final session = await startProductCalibration(ref.read(dioProvider), {
-        ..._buildBasePayload(),
-        'deviceId': _selectedDeviceId,
-      });
-      if (!mounted) return;
-      setState(() => _session = session);
-    } on DioException catch (e) {
-      setState(() => _sessionError = _extractErrorMessage(e));
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
-  }
-
-  Future<void> _runSessionAction(
-    Future<Map<String, dynamic>> Function() action,
-  ) async {
-    setState(() {
-      _submitting = true;
-      _sessionError = null;
-    });
-    try {
-      final session = await action();
-      if (!mounted) return;
-      setState(() => _session = session);
-    } on DioException catch (e) {
-      setState(() => _sessionError = _extractErrorMessage(e));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -466,17 +414,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     }
   }
 
-  bool _validateStepRange(int start, int endInclusive) {
-    for (var step = start; step <= endInclusive; step++) {
-      final current = _step;
-      _step = step;
-      final valid = _validateCurrentStep();
-      _step = current;
-      if (!valid) return false;
-    }
-    return true;
-  }
-
   void _nextStep() {
     if (!_validateCurrentStep()) return;
     setState(() => _step = (_step + 1).clamp(0, 3));
@@ -509,7 +446,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final devicesAsync = ref.watch(devicesListProvider);
+    ref.watch(lefuScaleProvider);
     if (_catalogueLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -548,7 +485,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                     0 => _buildSetupChoice(),
                     1 => _buildDetailsStep(),
                     2 => _buildShotAndPriceStep(),
-                    _ => _buildBottleStep(devicesAsync),
+                    _ => _buildBottleStep(),
                   },
                 ],
               ),
@@ -560,9 +497,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
               isFinalStep: _step == 3,
               onBack: _previousStep,
               onNext: _nextStep,
-              canSave: _setupMode == _SetupMode.manual
-                  ? _manualReady
-                  : _session?['status'] == 'FullCaptured',
+              canSave: _manualReady && (_manualFallback || _capture.complete),
               onSave: _save,
             ),
           ],
@@ -571,36 +506,20 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     );
   }
 
-  Widget _buildSetupChoice() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('How do you want to set this up?', style: AppTextStyles.heading),
-        const SizedBox(height: 8),
-        Text(
-          'Choose the setup path first. You can either measure the bottle on a smart coaster or enter the bottle weights yourself.',
-          style: AppTextStyles.caption,
-        ),
-        const SizedBox(height: 24),
-        _ModeCard(
-          title: 'Measure with coaster',
-          subtitle:
-              'Capture the empty and full bottle weights on a smart coaster.',
-          icon: Icons.sensors,
-          selected: _setupMode == _SetupMode.guided,
-          onTap: () => setState(() => _setupMode = _SetupMode.guided),
-        ),
-        const SizedBox(height: 12),
-        _ModeCard(
-          title: 'Enter weights manually',
-          subtitle: 'Type the empty and full bottle weights yourself.',
-          icon: Icons.edit_note_rounded,
-          selected: _setupMode == _SetupMode.manual,
-          onTap: () => setState(() => _setupMode = _SetupMode.manual),
-        ),
-      ],
-    );
-  }
+  Widget _buildSetupChoice() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Measure your bottle', style: AppTextStyles.heading),
+      const SizedBox(height: 12),
+      const Text(
+        'Choose the product and bottle size, enter your pricing, then use the Bluetooth scale to measure an empty bottle and a full bottle. The app calculates density automatically.',
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'You will need an empty, dry bottle and a full bottle of the same product and size, with the same cap or pourer setup.',
+      ),
+    ],
+  );
 
   Widget _buildDetailsStep() {
     return Column(
@@ -735,17 +654,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             'Pour defaults: 3 ml and 10%. Change only when needed.',
           ),
           children: [
-            const Text(
-              'Density converts weight to ml. For manual setup, leave it blank to calculate it from measured empty and full bottle weights. Enter an override only if you have a verified value.',
-            ),
-            _Field(
-              label: 'Density (g/ml)',
-              controller: _liquidDensity,
-              hint: _setupMode == _SetupMode.manual
-                  ? 'Calculated from weights'
-                  : 'Enter verified density',
-              numeric: true,
-            ),
             DropdownButtonFormField<String>(
               initialValue: _toleranceMode,
               decoration: const InputDecoration(
@@ -778,187 +686,54 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             ),
           ],
         ),
-        if (_setupMode != _SetupMode.manual && _liquidDensity.text.isEmpty)
-          const Text(
-            'Coaster-guided setup needs a verified density. Enter it under Advanced counting and pour settings.',
-          ),
       ],
     );
   }
 
-  Widget _buildBottleStep(AsyncValue<List<dynamic>> devicesAsync) {
-    if (_setupMode == _SetupMode.manual) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Bottle weights', style: AppTextStyles.heading),
-          const SizedBox(height: 8),
-          Text(
-            'Use actual scale readings for this bottle size, with the same cap or pourer fitted. We do not supply example bottle weights. If density is blank, it is calculated from these measurements.',
-            style: AppTextStyles.caption,
-          ),
-          const SizedBox(height: 24),
-          Row(
-            children: [
-              Expanded(
-                child: _Field(
-                  label: 'Empty bottle weight (g)',
-                  controller: _emptyWeight,
-                  hint: 'Measured grams',
-                  numeric: true,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _Field(
-                  label: 'Full bottle weight (g)',
-                  controller: _fullWeight,
-                  hint: 'Measured grams',
-                  numeric: true,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _SummaryCard(
-            title: _manualReady ? 'Ready to save' : 'Measurements needed',
-            lines: [
-              '${_name.text.trim().isEmpty ? 'New product' : _name.text.trim()} · ${_bottleVolume.text} ml bottle',
-              '${_standardPour.text} ml shot · $_currency ${_sellingPrice.text.isEmpty ? '0' : _sellingPrice.text} / shot',
-            ],
-          ),
-        ],
-      );
-    }
-
-    final sessionStatus = _session?['status'] as String?;
-    final emptyWeight = (_session?['emptyWeightG'] as num?)?.toDouble();
-    final fullWeight = (_session?['fullWeightG'] as num?)?.toDouble();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Measure bottle', style: AppTextStyles.heading),
-        const SizedBox(height: 8),
-        Text(
-          'Choose a live coaster, capture the empty bottle first, then the full bottle.',
-          style: AppTextStyles.caption,
+  Widget _buildBottleStep() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Measure empty and full bottles', style: AppTextStyles.heading),
+      const SizedBox(height: 12),
+      if (!_manualFallback) ...[
+        ProductCalibrationPanel(capture: _capture, locked: _submitting),
+        TextButton(
+          onPressed: _submitting ? null : () => _useManual(true),
+          child: const Text('Enter measured weights manually instead'),
         ),
-        const SizedBox(height: 24),
-        devicesAsync.when(
-          loading: () => const LinearProgressIndicator(),
-          error: (_, __) =>
-              Text('Unable to load coasters', style: AppTextStyles.caption),
-          data: (devices) => DropdownButtonFormField<String>(
-            initialValue: _selectedDeviceId,
-            decoration: const InputDecoration(labelText: 'Measure on coaster'),
-            items: devices
-                .map(
-                  (device) => DropdownMenuItem<String>(
-                    value: device['id'] as String,
-                    child: Text(
-                      '${device['coasterName'] ?? device['barLocation'] ?? 'Device'}${device['venueName'] != null ? ' · ${device['venueName']}' : ''}',
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: _session == null
-                ? (value) {
-                    final match = devices
-                        .cast<Map<String, dynamic>>()
-                        .firstWhere(
-                          (device) => device['id'] == value,
-                          orElse: () => <String, dynamic>{},
-                        );
-                    setState(() {
-                      _selectedDeviceId = value;
-                      _selectedDeviceName = match['coasterName'] as String?;
-                      _selectedVenueId =
-                          match['venueId']?.toString() ?? _selectedVenueId;
-                      _selectedVenueName =
-                          match['venueName'] as String? ?? _selectedVenueName;
-                    });
-                  }
-                : null,
-          ),
+      ] else ...[
+        const Text(
+          'Manual fallback: enter actual empty and full scale readings. Density is still calculated automatically; do not enter sample weights.',
         ),
-        if (_selectedVenueName != null) ...[
-          const SizedBox(height: 12),
-          _ContextBanner(
-            icon: Icons.place_outlined,
-            title: 'Venue context',
-            subtitle: _selectedVenueName!,
-          ),
-        ],
-        const SizedBox(height: 16),
-        if (_session == null)
-          ElevatedButton.icon(
-            onPressed: _submitting ? null : _startMeasurementSession,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Start measuring'),
-          )
-        else ...[
-          _SummaryCard(
-            title: 'Measurement session',
-            lines: [
-              'Status: ${calibrationStatusLabel(sessionStatus)}',
-              if (emptyWeight != null)
-                'Empty bottle: ${emptyWeight.toStringAsFixed(1)} g',
-              if (fullWeight != null)
-                'Full bottle: ${fullWeight.toStringAsFixed(1)} g',
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (sessionStatus == 'Started')
-            _ActionBanner(
-              title: 'Step 1',
-              message:
-                  'Place the empty bottle on ${_selectedDeviceName ?? 'the coaster'} and capture it once the weight settles.',
-              buttonLabel: 'Capture empty weight',
-              onPressed: _submitting
-                  ? null
-                  : () => _runSessionAction(
-                      () => captureProductCalibrationEmpty(
-                        ref.read(dioProvider),
-                        _session!['id'] as String,
-                      ),
-                    ),
-            ),
-          if (sessionStatus == 'EmptyCaptured') ...[
-            _ActionBanner(
-              title: 'Step 2',
-              message:
-                  'Now place the full bottle on ${_selectedDeviceName ?? 'the coaster'} and capture it.',
-              buttonLabel: 'Capture full weight',
-              onPressed: _submitting
-                  ? null
-                  : () => _runSessionAction(
-                      () => captureProductCalibrationFull(
-                        ref.read(dioProvider),
-                        _session!['id'] as String,
-                      ),
-                    ),
-            ),
-          ],
-          if (sessionStatus == 'FullCaptured') ...[
-            const _ContextBanner(
-              icon: Icons.check_circle_outline,
-              title: 'Bottle measured',
-              subtitle:
-                  'Both weights are captured. Save the product to finish setup.',
-            ),
-          ],
-        ],
-        if (_sessionError != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            _sessionError!,
-            style: AppTextStyles.caption.copyWith(color: AppColors.error),
-          ),
-        ],
+        _Field(
+          label: 'Empty bottle weight (g)',
+          controller: _emptyWeight,
+          hint: 'Measured grams',
+          numeric: true,
+        ),
+        _Field(
+          label: 'Full bottle weight (g)',
+          controller: _fullWeight,
+          hint: 'Measured grams',
+          numeric: true,
+        ),
+        TextButton(
+          onPressed: _submitting ? null : () => _useManual(false),
+          child: const Text('Use Bluetooth scale instead'),
+        ),
       ],
-    );
-  }
+      const SizedBox(height: 16),
+      _SummaryCard(
+        title: _manualReady ? 'Measurements ready' : 'Measurements needed',
+        lines: [
+          '${_name.text} · ${_bottleVolume.text} ml bottle',
+          '${_standardPour.text} ml shot · $_currency ${_sellingPrice.text} / shot',
+          if (_manualReady)
+            'Calibration calculated automatically from the measured weights.',
+        ],
+      ),
+    ],
+  );
 }
 
 class _StepHeader extends StatelessWidget {
@@ -1062,153 +837,6 @@ class _FooterActions extends StatelessWidget {
                       ),
                     )
                   : Text(isFinalStep ? 'Save product' : 'Continue'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ModeCard extends StatelessWidget {
-  const _ModeCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Ink(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primaryLight : AppColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? AppColors.primaryDark : AppColors.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: selected
-                  ? AppColors.primary
-                  : AppColors.surfaceMuted,
-              child: Icon(
-                icon,
-                color: selected ? Colors.white : AppColors.primaryDark,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppTextStyles.title),
-                  const SizedBox(height: 4),
-                  Text(subtitle, style: AppTextStyles.caption),
-                ],
-              ),
-            ),
-            Icon(
-              selected ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: selected ? AppColors.primaryDark : AppColors.textMuted,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionBanner extends StatelessWidget {
-  const _ActionBanner({
-    required this.title,
-    required this.message,
-    required this.buttonLabel,
-    required this.onPressed,
-  });
-
-  final String title;
-  final String message;
-  final String buttonLabel;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primary.withAlpha(60)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: AppTextStyles.title),
-          const SizedBox(height: 6),
-          Text(message, style: AppTextStyles.caption),
-          const SizedBox(height: 12),
-          ElevatedButton.icon(
-            onPressed: onPressed,
-            icon: const Icon(Icons.scale_outlined),
-            label: Text(buttonLabel),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ContextBanner extends StatelessWidget {
-  const _ContextBanner({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: AppColors.primaryDark),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppTextStyles.body.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(subtitle, style: AppTextStyles.caption),
-              ],
             ),
           ),
         ],

@@ -319,3 +319,19 @@ Catalogue identity and bottle size are prefilled. Existing business product setu
 Shot size defaults to 25 ml with an explicit explanation. Density overrides, temperature and pour tolerances are under the labelled Advanced counting and pour settings section. Pour defaults remain 3 ml and 10%. Percentage inputs display human percentages (10) and divide by 100 on submission to preserve the API fraction (0.1). Product editing converts both directions, avoiding the former 0.1-under-% ambiguity.
 
 Product list and product details use the saved ISO currency code for selling and purchase prices, e.g. NGN 1,500.00. No migration or API deployment is required. Previously saved measurements and tolerance values are not rewritten; verify any weights entered from examples against the real bottle.
+
+## Bluetooth product calibration — build 1.0.0+7
+
+This supersedes the earlier manual/coaster-guided density instructions. Both product-setup entry routes (`initialMode=manual` and `initialMode=guided`) now open the same Bluetooth-first measurement flow. There is no density field in the product wizard. Existing coaster calibration endpoints remain available for older clients; the new wizard uses the existing create-product endpoint with accepted weights and a calculated density.
+
+1. Select the product and confirm its labelled bottle size. Enter venue pricing and serving size.
+2. Connect the Bluetooth scale on Bottle setup. Remove everything and zero the platform using the physical scale button. Wait for a fresh 0 g reading, then choose Measure empty bottle.
+3. Place an empty, dry bottle on the scale. Confirm it is empty/dry. Four fresh stable observations spanning at least a second are required. The phone vibrates before Accept empty weight appears.
+4. Accept, remove the empty bottle and wait for a NEW zero reading. Choose Measure full bottle and place a full bottle of the same product, size and cap/pourer setup. Confirm it contains the labelled volume.
+5. Wait for stability and vibration, then Accept full weight. It must exceed the empty weight. Save product submits both weights and `(full - empty) / labelledVolume` as density. Staff do not enter density.
+
+Partial calibration is cleared on scale disconnection/change or backgrounding; do not mix readings from different scales. Fully accepted pairs remain available to save after a disconnection. Changing the labelled volume clears measurements. Save stays disabled until both stages are accepted. There is an explicit manual fallback for actual measured grams; it also calculates density automatically and never requests density.
+
+The API's existing SDK bootstrap now also accepts `inventory.configure`, allowing product-setup staff to use a scale without device-registration permissions. Device administration still requires `devices.manage`. No database migration or new measurement endpoint is needed. The final saved product stores its calibration weights and calculated density; this change does not add a separate server history for each unsaved wizard acceptance.
+
+Verification: 76 Flutter tests, including both setup entry paths, stable/overload/stale checks, fresh zero between stages, haptic-before-acceptance and calculated payloads; 98 backend tests including product-setup-only scale access without device administration. APK signature/version and packaged LeFu parser metadata checked. Physical capture on the user's scale still needs exercising with this new wizard.
