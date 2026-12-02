@@ -8,6 +8,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/dio_provider.dart';
+import '../../../core/widgets/error_view.dart';
 import '../providers/inventory_provider.dart';
 import 'detail_widgets.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
@@ -25,6 +26,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   bool _editing = false;
   bool _saving = false;
   Map<String, dynamic>? _data;
+  late Future<Response<dynamic>> _loadFuture;
 
   late final TextEditingController _nameCtrl;
   late final TextEditingController _categoryCtrl;
@@ -58,7 +60,12 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     _tolerancePercentCtrl = TextEditingController();
     _sellingPriceCtrl = TextEditingController();
     _costPriceCtrl = TextEditingController();
+    _loadFuture = _fetchProduct();
   }
+
+  Future<Response<dynamic>> _fetchProduct() => ref
+      .read(dioProvider)
+      .get('${ApiConstants.products}/${widget.productId}');
 
   @override
   void dispose() {
@@ -172,9 +179,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final isAdmin = ref.can('inventory.configure');
 
     return FutureBuilder<Response<dynamic>>(
-      future: ref
-          .read(dioProvider)
-          .get('${ApiConstants.products}/${widget.productId}'),
+      future: _loadFuture,
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: PourLoadingIndicator()));
@@ -182,7 +187,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         if (snap.hasError || snap.data == null) {
           return Scaffold(
             appBar: AppBar(title: const Text('Product')),
-            body: const Center(child: Text('Failed to load product')),
+            body: ErrorView(
+              message:
+                  'Could not load product details. Check your connection and try again.',
+              onRetry: () => setState(() => _loadFuture = _fetchProduct()),
+            ),
           );
         }
 
@@ -331,7 +340,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     ),
                   ] else ...[
                     InfoRow(
-                      label: 'Empty Weight',
+                      label: 'Empty bottle weight',
                       value: '${emptyG.toStringAsFixed(0)} g',
                     ),
                     InfoRow(

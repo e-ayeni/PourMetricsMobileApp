@@ -97,7 +97,7 @@ class _AlertTile extends StatelessWidget {
             : TextButton(
                 onPressed: () =>
                     _acknowledge(context, data['id'] as String?),
-                child: const Text('ACK'),
+                child: const Text('Acknowledge'),
               ),
       ),
     );
@@ -127,7 +127,11 @@ class _AlertTile extends StatelessWidget {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to acknowledge alert')),
+          const SnackBar(
+            content: Text(
+              'Could not acknowledge alert. Check your connection and try again.',
+            ),
+          ),
         );
       }
     }

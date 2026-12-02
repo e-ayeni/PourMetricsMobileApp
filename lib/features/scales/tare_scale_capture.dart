@@ -1,3 +1,4 @@
+import 'scale_observation_rules.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../stocktaking/data/stocktake_repository.dart';
@@ -44,16 +45,31 @@ class TareScaleCapture extends ChangeNotifier {
     }
     final first = DateTime.parse(samples.first['measuredAt'] as String);
     final last = DateTime.parse(samples.last['measuredAt'] as String);
-    final weights = samples
-        .map((s) => (s['weightG'] as num).toDouble())
-        .toList()
-      ..add(latest.grams);
+    final weights =
+        samples.map((s) => (s['weightG'] as num).toDouble()).toList()
+          ..add(latest.grams);
     weights.sort();
     return first.difference(
-                DateTime.parse(emptyBefore!['measuredAt'] as String)) <=
+              DateTime.parse(emptyBefore!['measuredAt'] as String),
+            ) <=
             const Duration(minutes: 2) &&
         last.difference(first).inMilliseconds >= 1000 &&
-        last.difference(first).inMilliseconds <= 5000 &&
+        last.difference(first).inMilliseconds <= bluetoothStableWindowMs &&
+        samples
+            .asMap()
+            .entries
+            .skip(1)
+            .every(
+              (entry) =>
+                  DateTime.parse(entry.value['measuredAt'] as String)
+                      .difference(
+                        DateTime.parse(
+                          samples[entry.key - 1]['measuredAt'] as String,
+                        ),
+                      )
+                      .inMilliseconds <=
+                  bluetoothMaxObservationGapMs,
+            ) &&
         weights.last - weights.first <= 1.5;
   }
 

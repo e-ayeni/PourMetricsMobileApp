@@ -1,10 +1,18 @@
-import '../../auth/providers/permissions_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../providers/monitoring_provider.dart';
+import '../../../core/widgets/error_view.dart';
+import '../../../core/widgets/ux_helpers.dart';
+import '../../auth/providers/permissions_provider.dart';
 import '../data/stocktake_repository.dart';
+import '../providers/monitoring_provider.dart';
+
+const _shiftsHelpPoints = [
+  'A shift runs in three steps: Opening count, service, and Closing count.',
+  'Before starting, receive bottles in Stock and make sure they are assigned to the stock area you are counting.',
+  'During a count, zero the empty scale, scan a bottle QR, place the bottle, wait for the vibration, and tap Accept & Next.',
+];
 
 class ShiftsScreen extends ConsumerStatefulWidget {
   const ShiftsScreen({super.key});
@@ -20,6 +28,7 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
   String? _loadedVenue, _location, _device, _error;
   bool _loading = false, _busy = false, _simulator = false;
   final _name = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -102,7 +111,10 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
         _bottleCount == 0) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final id = await ref
           .read(stocktakeRepositoryProvider)
@@ -136,33 +148,56 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shift stocktaking'),
+        title: const Text('Shifts'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.inventory_2_outlined),
-            tooltip: 'Bottle setup',
-            onPressed: () => context.go('/inventory'),
+          const HelpIconButton(
+            title: 'Shift counting help',
+            points: _shiftsHelpPoints,
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'More options',
+            onSelected: (value) async {
+              if (value == 'scale') {
+                await context.push('/devices/bluetooth-scale');
+                if (mounted && _loadedVenue != null) await _load(_loadedVenue!);
+              } else if (value == 'stock') {
+                context.go('/inventory');
+              } else if (value == 'test_station' && current?.venueId != null) {
+                await _createTestStation(current!.venueId!);
+              }
+            },
+            itemBuilder: (_) => [
+              if (ref.can('devices.manage'))
+                const PopupMenuItem(
+                  value: 'scale',
+                  child: Text('Connect scale'),
+                ),
+              const PopupMenuItem(
+                value: 'stock',
+                child: Text('Prepare bottles in Stock'),
+              ),
+              if (_simulator && _devices.isEmpty && current?.venueId != null)
+                const PopupMenuItem(
+                  value: 'test_station',
+                  child: Text('Create development test station'),
+                ),
+            ],
           ),
         ],
       ),
       body: access.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(stocktakeError(e)),
-              TextButton(
-                onPressed: () => ref.invalidate(monitoringAccessProvider),
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
+        error: (e, _) => ErrorView(
+          message: stocktakeError(e),
+          onRetry: () => ref.invalidate(monitoringAccessProvider),
         ),
         data: (a) {
           if (a == null || !a.shift) {
             return const Center(
-              child: Text('Shift stocktaking is unavailable for this account.'),
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Shift counting is unavailable for this account.'),
+              ),
             );
           }
           return RefreshIndicator(
@@ -172,16 +207,16 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (a.venues.isNotEmpty)
+                if (a.venues.length > 1) ...[
                   DropdownButtonFormField<String>(
-                    value: a.venueId,
+                    initialValue: a.venueId,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Venue'),
                     items: a.venues
                         .map(
                           (v) => DropdownMenuItem(
                             value: v['id'] as String,
-                            child: Text('${v['name']} · ${v['plan']}'),
+                            child: Text('${v['name']}'),
                           ),
                         )
                         .toList(),
@@ -191,28 +226,14 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                             ref.read(selectedVenueProvider.notifier).state = v;
                           },
                   ),
-                const SizedBox(height: 16),
-                const Text('Opening count → service → closing count'),
-                const SizedBox(height: 8),
-                const Text(
-                  'Before starting: receive bottles and link their QR stickers in Stock. Choose the area and scale below, then enter a shift name.',
-                ),
-                TextButton.icon(
-                  onPressed: () => context.go('/inventory'),
-                  icon: const Icon(Icons.inventory_2_outlined),
-                  label: const Text('Prepare bottles in Stock'),
-                ),
-
-                if (_error != null)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(_error!),
-                    ),
-                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_error != null) InlineErrorBanner(message: _error!),
                 if (_loading) const LinearProgressIndicator(),
                 if (a.venueId == null)
-                  const Text('Ask an administrator to create a venue first.'),
+                  const NoticeBanner(
+                    message: 'Ask an administrator to create a venue first.',
+                  ),
                 if (!_loading && a.venueId == _loadedVenue) ...[
                   Card(
                     child: Padding(
@@ -224,12 +245,12 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                             'Start a shift',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
+                          const SizedBox(height: 12),
                           DropdownButtonFormField<String>(
-                            value: _location,
+                            initialValue: _location,
+                            isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Stock area',
-                              helperText:
-                                  'The bar or store room you are counting.',
                             ),
                             items: _locations
                                 .map(
@@ -244,71 +265,65 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                 : (v) => setState(() => _location = v),
                           ),
                           const SizedBox(height: 12),
-                          DropdownButtonFormField<String>(
-                            value: _device,
-                            decoration: const InputDecoration(
-                              labelText: 'Scale',
-                            ),
-                            items: _devices
-                                .map(
-                                  (d) => DropdownMenuItem(
-                                    value: d['id'] as String,
-                                    child: Text(d['barLocation'] as String),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: _busy
-                                ? null
-                                : (v) => setState(() => _device = v),
-                          ),
-                          if (ref.can('devices.manage'))
-                            TextButton.icon(
-                              icon: const Icon(Icons.bluetooth_searching),
-                              label: const Text('Add Bluetooth scale'),
-                              onPressed: _busy
-                                  ? null
-                                  : () async {
-                                      await context.push(
-                                        '/devices/bluetooth-scale',
-                                      );
-                                      if (mounted && _loadedVenue != null)
-                                        await _load(_loadedVenue!);
-                                    },
-                            ),
                           if (_devices.isEmpty)
-                            TextButton(
-                              onPressed: () => context.go('/devices'),
-                              child: const Text(
-                                'Configure a station in Devices',
+                            InlineErrorBanner(
+                              message:
+                                  'No scale assigned to this venue. Connect a Bluetooth scale before starting a count.',
+                              actionLabel: ref.can('devices.manage')
+                                  ? 'Connect scale'
+                                  : 'Open Devices',
+                              onAction: () async {
+                                if (ref.can('devices.manage')) {
+                                  await context.push('/devices/bluetooth-scale');
+                                  if (mounted && _loadedVenue != null) {
+                                    await _load(_loadedVenue!);
+                                  }
+                                } else {
+                                  context.go('/devices');
+                                }
+                              },
+                            )
+                          else
+                            DropdownButtonFormField<String>(
+                              initialValue: _device,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Scale',
                               ),
+                              items: _devices
+                                  .map(
+                                    (d) => DropdownMenuItem(
+                                      value: d['id'] as String,
+                                      child: Text(d['barLocation'] as String),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: _busy
+                                  ? null
+                                  : (v) => setState(() => _device = v),
                             ),
                           const SizedBox(height: 12),
-                          if (_simulator &&
-                              _devices.isEmpty &&
-                              a.venueId != null)
-                            OutlinedButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _createTestStation(a.venueId!),
-                              child: const Text(
-                                'Create development test station',
-                              ),
+                          if (_bottleCount == 0)
+                            InlineErrorBanner(
+                              message:
+                                  'No bottles in this stock area. Receive bottles in Stock before starting.',
+                              actionLabel: 'Open Stock',
+                              onAction: () => context.go('/inventory'),
+                            )
+                          else
+                            Text(
+                              '$_bottleCount bottles ready in this area.',
+                              style: Theme.of(context).textTheme.bodyMedium,
                             ),
-                          Text(
-                            _bottleCount == 0
-                                ? 'No bottles in this stock area. Receive bottles and assign them to this area in Stock before starting.'
-                                : '$_bottleCount bottles ready in this stock area.',
-                          ),
                           const SizedBox(height: 12),
                           TextField(
                             controller: _name,
                             decoration: const InputDecoration(
                               labelText: 'Shift name',
-                              helperText:
-                                  'Required. Give this count a name you will recognise.',
                             ),
                             maxLength: 100,
                           ),
+                          const SizedBox(height: 4),
                           FilledButton(
                             onPressed:
                                 _busy ||
@@ -321,24 +336,21 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                 : _start,
                             child: const Text('Start opening count'),
                           ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Next: zero the empty scale, scan a bottle QR and place it on the scale. Wait for the vibration, then tap Accept & Next.',
-                          ),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                   Text(
                     'Recent shifts',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
+                  const SizedBox(height: 8),
                   if (_shifts.isEmpty)
                     const Padding(
-                      padding: EdgeInsets.all(16),
+                      padding: EdgeInsets.symmetric(vertical: 16),
                       child: Text(
-                        'No shifts yet. Register your tagged bottles before starting.',
+                        'No shifts yet. Start an opening count above.',
                       ),
                     ),
                   ..._shifts.map(

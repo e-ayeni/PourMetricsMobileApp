@@ -1,15 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/ux_helpers.dart';
 import '../../inventory/providers/inventory_provider.dart';
 import '../../receiving/data/receiving_repository.dart';
 import '../../stocktaking/data/stocktake_repository.dart';
 import '../data/catalogue_repository.dart';
 import 'catalogue_image.dart';
 
+const _catalogueHelpPoints = [
+  'Search the shared liquor library to add common bottle brands quickly.',
+  'Always verify the exact bottle size and label before selecting.',
+  'Your venue pricing and measured bottle weights stay private to your business.',
+];
+
 class CatalogueScreen extends ConsumerStatefulWidget {
-  const CatalogueScreen(
-      {super.key, this.initialBarcode, this.selectForReceiving = false});
+  const CatalogueScreen({
+    super.key,
+    this.initialBarcode,
+    this.selectForReceiving = false,
+  });
   final String? initialBarcode;
   final bool selectForReceiving;
   @override
@@ -22,6 +32,7 @@ class _CatalogueState extends ConsumerState<CatalogueScreen> {
   bool _loading = true, _more = false, _admin = false;
   int _page = 1;
   String? _error, _notice;
+
   @override
   void initState() {
     super.initState();
@@ -78,12 +89,12 @@ class _CatalogueState extends ConsumerState<CatalogueScreen> {
   }
 
   Future<void> _configure(Map<String, dynamic> item) async {
-    final product = await context.push<Map<String, dynamic>>(Uri(
+    final product = await context.push<Map<String, dynamic>>(
+      Uri(
         path: '/inventory/add-product',
-        queryParameters: {
-          'catalogueId': item['id'] as String,
-          'mode': 'manual'
-        }).toString());
+        queryParameters: {'catalogueId': item['id'] as String, 'mode': 'manual'},
+      ).toString(),
+    );
     if (!mounted || product == null) return;
     ref.invalidate(productsListProvider);
     final selected = {...item, 'businessProductId': product['id']};
@@ -91,93 +102,166 @@ class _CatalogueState extends ConsumerState<CatalogueScreen> {
       Navigator.pop(context, selected);
       return;
     }
-    setState(() => _items =
-        _items.map((p) => p['id'] == item['id'] ? selected : p).toList());
+    setState(
+      () => _items = _items
+          .map((p) => p['id'] == item['id'] ? selected : p)
+          .toList(),
+    );
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar:
-            AppBar(title: const Text('PourMetrics liquor library'), actions: [
-          if (_admin)
-            TextButton(
-                onPressed: _loading
-                    ? null
-                    : () => context.push('/inventory/add-product?mode=manual'),
-                child: const Text('Add manually'))
-        ]),
-        body: Column(children: [
-          Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(children: [
+    appBar: AppBar(
+      title: const Text('Liquor library'),
+      actions: [
+        const HelpIconButton(
+          title: 'Liquor library help',
+          points: _catalogueHelpPoints,
+        ),
+        if (_admin)
+          PopupMenuButton<String>(
+            tooltip: 'More options',
+            enabled: !_loading,
+            onSelected: (_) =>
+                context.push('/inventory/add-product?mode=manual'),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'manual', child: Text('Add product manually')),
+            ],
+          ),
+      ],
+    ),
+    body: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _search,
+                decoration: InputDecoration(
+                  labelText: 'Search brand or product',
+                  suffixIcon: IconButton(
+                    tooltip: 'Search library',
+                    onPressed: _loading ? null : () => _load(),
+                    icon: const Icon(Icons.search),
+                  ),
+                ),
+                onSubmitted: (_) => _load(),
+              ),
+              if (_notice != null) NoticeBanner(message: _notice!),
+              if (_error != null)
+                InlineErrorBanner(
+                  message: _error!,
+                  textKey: const Key('catalogue-error'),
+                ),
+            ],
+          ),
+        ),
+        if (_loading) const LinearProgressIndicator(),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (!_loading && _items.isEmpty)
                 const Text(
-                    'Start with common liquor brands selected for Nigerian venues. Confirm the exact bottle size and label. Your business keeps its own pricing and calibration.'),
-                TextField(
-                    controller: _search,
-                    decoration: InputDecoration(
-                        labelText: 'Search brand or product',
-                        suffixIcon: IconButton(
-                            tooltip: 'Search library',
-                            onPressed: _loading ? null : () => _load(),
-                            icon: const Icon(Icons.search))),
-                    onSubmitted: (_) => _load()),
-                if (_notice != null) Text(_notice!),
-                if (_error != null)
-                  Text(_error!, key: const Key('catalogue-error')),
-              ])),
-          if (_loading) const LinearProgressIndicator(),
-          Expanded(
-              child: ListView(padding: const EdgeInsets.all(16), children: [
-            if (!_loading && _items.isEmpty)
-              const Text(
-                  'No matching shared products. A business admin can use manual product setup for a missing item.'),
-            ..._items.map((p) => Card(
-                child: Padding(
+                  'No matching products. Ask a business admin to add it manually.',
+                ),
+              ..._items.map((p) {
+                final barcodes = objects(
+                  p['barcodes'],
+                ).map((b) => '${b['code']}').join(', ');
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CatalogueImage(data: p),
-                          Text(p['name'] as String,
-                              style: Theme.of(context).textTheme.titleMedium),
-                          Text(
-                              '${p['brand']} · ${p['bottleVolumeMl']} ml · ${p['category']}'),
-                          if (p['isCurated'] != true)
-                            const Text(
-                                'Community record — verify the bottle label and size.'),
-                          Text(
-                              'Barcodes: ${objects(p['barcodes']).map((b) => b['code']).join(', ')}'),
-                          Text(
-                              'Data: ${p['dataSource']} · ${p['dataLicence']}'),
-                          if (p['businessProductId'] != null)
-                            FilledButton(
-                                onPressed: _loading
-                                    ? null
-                                    : () {
-                                        if (widget.selectForReceiving) {
-                                          Navigator.pop(context, p);
-                                        } else {
-                                          context.push(
-                                              '/inventory/product/${p['businessProductId']}');
-                                        }
-                                      },
-                                child: Text(widget.selectForReceiving
-                                    ? 'Use this product'
-                                    : 'View business product'))
-                          else if (_admin)
-                            FilledButton(
-                                onPressed:
-                                    _loading ? null : () => _configure(p),
-                                child: const Text('Set up for this business'))
-                          else
-                            const Text(
-                                'A business admin needs to set up pricing and calibration before this product can be received.'),
-                        ])))),
-            if (_more)
-              OutlinedButton(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CatalogueImage(data: p),
+                        Text(
+                          p['name'] as String,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${p['brand']} · ${p['bottleVolumeMl']} ml · ${p['category']}',
+                        ),
+                        if (p['isCurated'] != true)
+                          const NoticeBanner(
+                            message:
+                                'Community record — verify the bottle label and size.',
+                          ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: p['businessProductId'] != null
+                                  ? FilledButton(
+                                      onPressed: _loading
+                                          ? null
+                                          : () {
+                                              if (widget.selectForReceiving) {
+                                                Navigator.pop(context, p);
+                                              } else {
+                                                context.push(
+                                                  '/inventory/product/${p['businessProductId']}',
+                                                );
+                                              }
+                                            },
+                                      child: Text(
+                                        widget.selectForReceiving
+                                            ? 'Use this product'
+                                            : 'View business product',
+                                      ),
+                                    )
+                                  : _admin
+                                  ? FilledButton(
+                                      onPressed: _loading
+                                          ? null
+                                          : () => _configure(p),
+                                      child: const Text(
+                                        'Set up for this business',
+                                      ),
+                                    )
+                                  : const Text(
+                                      'A business admin needs to set up pricing and weights before receiving.',
+                                    ),
+                            ),
+                            IconButton(
+                              tooltip: 'Product details',
+                              icon: const Icon(Icons.info_outline),
+                              onPressed: () => showDetailsDialog(
+                                context,
+                                title: p['name'] as String,
+                                details: [
+                                  ('Brand', '${p['brand']}'),
+                                  ('Bottle size', '${p['bottleVolumeMl']} ml'),
+                                  if (barcodes.isNotEmpty)
+                                    ('Barcodes', barcodes),
+                                  (
+                                    'Source',
+                                    '${p['dataSource']} · ${p['dataLicence']}',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              if (_more)
+                OutlinedButton(
                   onPressed: _loading ? null : () => _load(next: true),
-                  child: const Text('Load more')),
-          ])),
-        ]),
-      );
+                  child: const Text('Load more'),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }

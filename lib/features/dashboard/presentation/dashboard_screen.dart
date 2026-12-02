@@ -127,10 +127,10 @@ class DashboardScreen extends ConsumerWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _QuickAction(
-                        label: 'Register bottle',
-                        icon: Icons.nfc_rounded,
+                        label: 'Receive stock',
+                        icon: Icons.add_box_outlined,
                         onTap: () =>
-                            context.push('/inventory/register-bottle'),
+                            context.push('/inventory/receive-stock'),
                       ),
                     ),
                   ],

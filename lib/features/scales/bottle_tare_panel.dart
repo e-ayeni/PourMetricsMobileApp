@@ -3,11 +3,19 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../stocktaking/data/stocktake_repository.dart';
+import '../../core/widgets/ux_helpers.dart';
 import '../inventory/presentation/barcode_scanner_screen.dart';
+import '../stocktaking/data/stocktake_repository.dart';
 import 'lefu_scale_controller.dart';
 import 'scale_connection_controls.dart';
 import 'tare_scale_capture.dart';
+
+const emptyWeightHelpPoints = [
+  'Empty bottle weight is the weight of a completely empty, dry bottle with its usual cap or pourer.',
+  'PourMetrics subtracts this weight during counts to calculate the remaining liquor in ml.',
+  'Always weigh with the same cap or pourer you use during service.',
+  'Empty bottle weights cannot be changed while a shift count is active.',
+];
 
 class BottleTarePanel extends ConsumerStatefulWidget {
   const BottleTarePanel({
@@ -23,6 +31,7 @@ class BottleTarePanel extends ConsumerStatefulWidget {
   final void Function(String) onSelected;
   final Future<void> Function() onSaved;
   final Future<Map<String, dynamic>?> Function()? scanQr;
+
   @override
   ConsumerState<BottleTarePanel> createState() => _BottleTarePanelState();
 }
@@ -39,6 +48,7 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
   bool get _locked => _busy || _pending != null;
   Map<String, dynamic>? get _bottle =>
       widget.bottles.where((b) => b['id'] == widget.bottleId).firstOrNull;
+
   @override
   void initState() {
     super.initState();
@@ -94,7 +104,9 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
           .where((b) => b['rfidTag']?.toString().trim().toUpperCase() == tag)
           .toList();
       if (matches.length != 1) {
-        throw StateError('This QR is not a received bottle in this venue.');
+        throw StateError(
+          'This QR is not a received bottle in this venue. Receive the bottle first.',
+        );
       }
       _capture!.begin(tag);
       _method = result['method'] == 'QrScan' ? 'QrScan' : 'ManualQr';
@@ -106,17 +118,38 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
     _changed();
   }
 
+  Future<void> _zeroScale(LefuScaleController scale) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Is the scale empty?'),
+        content: const Text('Remove the bottle before zeroing.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Scale is empty'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await scale.zero();
+  }
+
   Future<void> _save() async {
     if (_busy) return;
     try {
       if (_pending == null) {
         if (_accessories == null || !_emptyConfirmed) {
           throw StateError(
-            'Confirm the bottle is empty and dry, and select its cap/pourer setup.',
+            'Confirm the bottle is empty and dry, and choose its cap or pourer setup.',
           );
         }
         final bottle = _bottle;
-        if (bottle == null) throw StateError('Select a received bottle.');
+        if (bottle == null) throw StateError('Select a received bottle first.');
         final expected = (bottle['tareWeightG'] as num?)?.toDouble();
         if (_manual) {
           final grams = double.tryParse(_weight.text);
@@ -126,7 +159,7 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
               grams > 5000 ||
               _reason.text.trim().isEmpty) {
             throw StateError(
-              'Enter an empty-bottle weight between 5 and 5000 g and a reason for manual entry.',
+              'Enter an empty bottle weight between 5 and 5000 g and a reason for manual entry.',
             );
           }
           _pending = {
@@ -144,7 +177,9 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
         } else {
           if (_capture?.tag !=
               bottle['rfidTag']?.toString().trim().toUpperCase()) {
-            throw StateError('Scan this bottle before capturing tare.');
+            throw StateError(
+              'Scan this bottle QR before saving its empty bottle weight.',
+            );
           }
           _pending = _capture!.payload(
             method: _method,
@@ -172,9 +207,9 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
       await widget.onSaved();
       if (!mounted) return;
       _loadHistory();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Bottle tare accepted')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Empty bottle weight saved')),
+      );
     } catch (e) {
       // An uncertain network result retains the exact command ID/evidence for an idempotent retry.
       if (e is DioException &&
@@ -185,7 +220,7 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
         _capture?.reset();
       }
       _error = e is DioException && e.response == null
-          ? 'Connection unavailable. Reconnect and retry tare acceptance.'
+          ? 'Connection lost. Reconnect and tap Retry saving weight.'
           : stocktakeError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -209,56 +244,81 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
       _capture = TareScaleCapture(scale)..addListener(_changed);
     }
     final c = _capture!;
+    final showWeightFields = c.armed || _manual || _pending != null;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Record empty-bottle tare',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const Text(
-              'Use an empty, dry bottle. Keep the same cap/pourer setup for stock counts.',
-            ),
-            if (!_manual && !_locked) ...[
-              const ScaleConnectionControls(),
-              if (!c.armed) ...[
-                const Text(
-                  'Zero the empty platform, scan the bottle QR, then place the empty bottle on the scale.',
-                ),
-                OutlinedButton(
-                  onPressed: scale.connected
-                      ? () async {
-                          final confirmed = await showDialog<bool>(
-                            context: context,
-                            builder: (dialog) => AlertDialog(
-                              title: const Text('Is the platform empty?'),
-                              content: const Text(
-                                'Remove the bottle before zeroing.',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(dialog, false),
-                                  child: const Text('Cancel'),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(dialog, true),
-                                  child: const Text('Platform is empty'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirmed == true) await scale.zero();
-                        }
-                      : null,
+            Row(
+              children: [
+                Expanded(
                   child: Text(
-                    scale.supportsRemoteZero
-                        ? 'Zero empty platform'
-                        : 'Zero using scale button',
+                    _manual ? 'Enter empty bottle weight' : 'Weigh empty bottle',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
+                if (!_locked)
+                  PopupMenuButton<String>(
+                    tooltip: 'More options',
+                    onSelected: (value) {
+                      if (value == 'toggle_manual') {
+                        setState(() {
+                          _manual = !_manual;
+                          c.reset();
+                          _error = null;
+                        });
+                      } else if (value == 'zero') {
+                        _zeroScale(scale);
+                      } else if (value == 'help') {
+                        showHelpSheet(
+                          context,
+                          title: 'Empty bottle weight help',
+                          points: emptyWeightHelpPoints,
+                        );
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (!_manual && scale.connected && !c.armed)
+                        PopupMenuItem(
+                          value: 'zero',
+                          child: Text(
+                            scale.supportsRemoteZero
+                                ? 'Zero empty scale'
+                                : 'Zero using scale button',
+                          ),
+                        ),
+                      PopupMenuItem(
+                        value: 'toggle_manual',
+                        child: Text(
+                          _manual
+                              ? 'Use Bluetooth scale instead'
+                              : 'Enter weight manually',
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'help',
+                        child: Text('Empty bottle weight help'),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            if (!_manual && !_locked) ...[
+              const SizedBox(height: 8),
+              const ScaleConnectionControls(compact: true),
+              const SizedBox(height: 12),
+              if (!c.armed) ...[
+                Text(
+                  scale.connected
+                      ? (scale.lastReading?.platformEmpty == true
+                            ? 'Scale ready'
+                            : 'Remove everything from the scale')
+                      : 'Connect your scale to begin',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed:
                       scale.connected &&
@@ -269,100 +329,111 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
                   label: const Text('Scan empty bottle QR'),
                 ),
               ] else ...[
-                Text('${_bottle?['productName'] ?? ''} · ${c.tag}'),
+                Text(
+                  _bottle?['productName']?.toString() ?? 'Selected bottle',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
                 Text(
                   c.canAccept
-                      ? 'Stable tare ready'
-                      : 'Leave the empty bottle still on the scale.',
+                      ? 'Ready to save'
+                      : c.grams == null
+                      ? 'Place empty bottle'
+                      : 'Hold bottle still',
                 ),
-                if (c.grams != null) Text('${c.grams!.toStringAsFixed(1)} g'),
-                TextButton(
-                  onPressed: c.reset,
-                  child: const Text('Cancel capture'),
+                if (c.grams != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${c.grams!.toStringAsFixed(1)} g',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ],
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: c.reset,
+                    child: const Text('Cancel capture'),
+                  ),
                 ),
               ],
             ],
-            DropdownButtonFormField<String>(
-              key: const ValueKey('tare-accessories'),
-              initialValue: _accessories,
-              decoration: const InputDecoration(
-                labelText: 'Cap / pourer setup',
-              ),
-              items: const [
-                'No cap or pourer',
-                'Original cap fitted',
-                'Pourer fitted',
-              ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-              onChanged: _locked
-                  ? null
-                  : (v) => setState(() => _accessories = v),
-            ),
-            CheckboxListTile(
-              value: _emptyConfirmed,
-              title: const Text('Bottle is empty and dry'),
-              onChanged: _locked
-                  ? null
-                  : (v) => setState(() => _emptyConfirmed = v == true),
-            ),
-            if (_manual) ...[
-              DropdownButtonFormField<String>(
-                key: ValueKey('manual-tare-${widget.bottleId}'),
-                initialValue: widget.bottleId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Bottle for manual tare',
+            if (showWeightFields) ...[
+              const SizedBox(height: 12),
+              if (_manual) ...[
+                DropdownButtonFormField<String>(
+                  key: ValueKey('manual-tare-${widget.bottleId}'),
+                  initialValue: widget.bottleId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Bottle'),
+                  items: widget.bottles
+                      .map(
+                        (b) => DropdownMenuItem(
+                          value: b['id'] as String,
+                          child: Text(
+                            '${b['productName']}${b['bottleVolumeMl'] != null ? ' · ${b['bottleVolumeMl']} ml' : ''}',
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: _locked
+                      ? null
+                      : (id) {
+                          if (id != null) widget.onSelected(id);
+                        },
                 ),
-                items: widget.bottles
-                    .map(
-                      (b) => DropdownMenuItem(
-                        value: b['id'] as String,
-                        child: Text('${b['productName']} · ${b['rfidTag']}'),
-                      ),
-                    )
-                    .toList(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _weight,
+                  enabled: !_locked,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Empty bottle weight (g)',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _reason,
+                  enabled: !_locked,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason for manual entry',
+                  ),
+                ),
+              ],
+              DropdownButtonFormField<String>(
+                key: const ValueKey('tare-accessories'),
+                initialValue: _accessories,
+                decoration: const InputDecoration(
+                  labelText: 'Cap or pourer setup',
+                ),
+                items: const [
+                  'No cap or pourer',
+                  'Original cap fitted',
+                  'Pourer fitted',
+                ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
                 onChanged: _locked
                     ? null
-                    : (id) {
-                        if (id != null) widget.onSelected(id);
-                      },
+                    : (v) => setState(() => _accessories = v),
               ),
-              TextField(
-                controller: _weight,
-                enabled: !_locked,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Measured empty-bottle weight (g)',
-                ),
-              ),
-              TextField(
-                controller: _reason,
-                enabled: !_locked,
-                maxLength: 500,
-                decoration: const InputDecoration(
-                  labelText: 'Reason for manual entry',
-                ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _emptyConfirmed,
+                title: const Text('Bottle is empty and dry'),
+                onChanged: _locked
+                    ? null
+                    : (v) => setState(() => _emptyConfirmed = v == true),
               ),
             ],
-            if (!_locked)
-              TextButton(
-                onPressed: () => setState(() {
-                  _manual = !_manual;
-                  c.reset();
-                  _error = null;
-                }),
-                child: Text(
-                  _manual
-                      ? 'Use Bluetooth scale instead'
-                      : 'Enter tare manually instead',
-                ),
-              ),
             if (_pending != null)
-              const Text(
-                'Confirmation interrupted. Retry the same acceptance to check its result.',
+              const NoticeBanner(
+                message:
+                    'Saving was interrupted. Tap Retry saving weight to confirm safely.',
               ),
-            if (_pending != null || _manual || c.canAccept)
+            if (_error != null) InlineErrorBanner(message: _error!),
+            if (_pending != null || _manual || c.canAccept) ...[
+              const SizedBox(height: 8),
               FilledButton(
                 onPressed:
                     _busy ||
@@ -371,45 +442,92 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
                     ? null
                     : _save,
                 child: Text(
-                  _pending != null ? 'Retry tare acceptance' : 'Accept tare',
+                  _pending != null
+                      ? 'Retry saving weight'
+                      : 'Save empty bottle weight',
                 ),
               ),
-            if (_error != null) Text(_error!),
-            if (_busy) const LinearProgressIndicator(),
-            const SizedBox(height: 12),
-            const Text('Tare history'),
-            if (_history != null)
-              FutureBuilder<List<Map<String, dynamic>>>(
-                future: _history,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return TextButton(
-                      onPressed: () => setState(_loadHistory),
-                      child: const Text('Retry tare history'),
-                    );
-                  }
-                  if (!snapshot.hasData) {
-                    return const LinearProgressIndicator();
-                  }
-                  if (snapshot.data!.isEmpty) {
-                    return const Text('No tare measurements recorded yet.');
-                  }
-                  return Column(
-                    children: snapshot.data!
-                        .map(
-                          (m) => ListTile(
-                            title: Text(
-                              '${m['tareG'] ?? 'Product default'} g · ${m['source']}',
-                            ),
-                            subtitle: Text(
-                              '${m['recordedAt']} · ${m['accessorySetup']}\nOperator: ${m['operatorId']} · Scale: ${m['bluetoothIdentifier'] ?? 'Manual'}\nPrevious override: ${m['previousTareG'] ?? 'Product default'}${m['reason'] == null ? '' : '\n${m['reason']}'}',
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  );
-                },
+            ],
+            if (_busy) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(),
+            ],
+            if (_history != null) ...[
+              const SizedBox(height: 8),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Previous weights'),
+                children: [
+                  FutureBuilder<List<Map<String, dynamic>>>(
+                    future: _history,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return InlineErrorBanner(
+                          message: 'Could not load weight history.',
+                          actionLabel: 'Retry',
+                          onAction: () => setState(_loadHistory),
+                        );
+                      }
+                      if (!snapshot.hasData) {
+                        return const LinearProgressIndicator();
+                      }
+                      if (snapshot.data!.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: Text('No empty bottle weights saved yet.'),
+                        );
+                      }
+                      return Column(
+                        children: snapshot.data!
+                            .map(
+                              (m) => ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  '${m['tareG'] ?? 'Product default'} g · ${m['source']}',
+                                ),
+                                subtitle: Text(
+                                  '${m['accessorySetup']}${m['reason'] == null ? '' : ' · ${m['reason']}'}',
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right,
+                                  size: 18,
+                                ),
+                                onTap: () => showDetailsDialog(
+                                  context,
+                                  title: 'Weight details',
+                                  details: [
+                                    (
+                                      'Weight',
+                                      '${m['tareG'] ?? 'Product default'} g',
+                                    ),
+                                    ('Source', '${m['source'] ?? '—'}'),
+                                    (
+                                      'Cap / pourer',
+                                      '${m['accessorySetup'] ?? '—'}',
+                                    ),
+                                    ('Recorded', '${m['recordedAt'] ?? '—'}'),
+                                    (
+                                      'Previous weight',
+                                      '${m['previousTareG'] ?? 'Product default'}',
+                                    ),
+                                    (
+                                      'Scale',
+                                      '${m['bluetoothIdentifier'] ?? 'Manual'}',
+                                    ),
+                                    ('Operator ID', '${m['operatorId'] ?? '—'}'),
+                                    if (m['reason'] != null)
+                                      ('Reason', '${m['reason']}'),
+                                  ],
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      );
+                    },
+                  ),
+                ],
               ),
+            ],
           ],
         ),
       ),

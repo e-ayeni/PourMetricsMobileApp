@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/widgets/ux_helpers.dart';
 import 'product_calibration_capture.dart';
 import 'scale_connection_controls.dart';
 
@@ -12,6 +13,7 @@ class ProductCalibrationPanel extends StatefulWidget {
   });
   final ProductCalibrationCapture capture;
   final bool locked;
+
   @override
   State<ProductCalibrationPanel> createState() =>
       _ProductCalibrationPanelState();
@@ -26,6 +28,7 @@ class _ProductCalibrationPanelState extends State<ProductCalibrationPanel> {
       _announcedDone = false;
   String? _error;
   ProductCalibrationCapture get capture => widget.capture;
+
   @override
   void initState() {
     super.initState();
@@ -46,8 +49,9 @@ class _ProductCalibrationPanelState extends State<ProductCalibrationPanel> {
     if (!capture.canAccept) _ready = false;
     if (capture.canAccept &&
         _announced == capture.placement.commandId &&
-        _announcedDone)
+        _announcedDone) {
       _ready = true;
+    }
     final command = capture.placement.commandId;
     if (capture.canAccept && command != null && _announced != command) {
       _announced = command;
@@ -60,10 +64,12 @@ class _ProductCalibrationPanelState extends State<ProductCalibrationPanel> {
     try {
       await HapticFeedback.mediumImpact();
     } catch (_) {}
-    if (mounted && capture.placement.commandId == command)
+    if (mounted && capture.placement.commandId == command) {
       _announcedDone = true;
-    if (mounted && capture.canAccept && capture.placement.commandId == command)
+    }
+    if (mounted && capture.canAccept && capture.placement.commandId == command) {
       setState(() => _ready = true);
+    }
   }
 
   void _begin() {
@@ -77,7 +83,7 @@ class _ProductCalibrationPanelState extends State<ProductCalibrationPanel> {
         _announcedDone = false;
       });
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = e.toString().replaceFirst('Bad state: ', ''));
     }
   }
 
@@ -92,30 +98,28 @@ class _ProductCalibrationPanelState extends State<ProductCalibrationPanel> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const ScaleConnectionControls(),
-      const SizedBox(height: 16),
-      const Text(
-        'Use the same bottle type and labelled size for both readings, with the same cap or pourer fitted. Use a full bottle containing the labelled volume.',
-      ),
+      const ScaleConnectionControls(compact: true),
+      const SizedBox(height: 12),
       if (capture.emptyWeight != null)
-        Text(
-          'Empty bottle accepted: ${capture.emptyWeight!.toStringAsFixed(1)} g',
-        ),
+        Text('Empty bottle: ${capture.emptyWeight!.toStringAsFixed(1)} g'),
       if (capture.fullWeight != null)
-        Text(
-          'Full bottle accepted: ${capture.fullWeight!.toStringAsFixed(1)} g',
-        ),
+        Text('Full bottle: ${capture.fullWeight!.toStringAsFixed(1)} g'),
       if (!capture.complete) ...[
+        const SizedBox(height: 8),
         Text(
           capture.measuringFull
-              ? '2. Measure the full bottle'
-              : '1. Measure an empty, dry bottle',
+              ? '2. Weigh full bottle'
+              : '1. Weigh empty bottle',
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        const SizedBox(height: 6),
         if (!capture.placement.armed) ...[
-          const Text(
-            'Remove the bottle, zero the empty platform using the scale button, and wait for a fresh 0 g reading. Then tap Measure before placing the bottle.',
+          Text(
+            capture.canBegin
+                ? 'Tap Measure, then place the bottle.'
+                : 'Remove everything from the scale and wait for 0 g.',
           ),
+          const SizedBox(height: 12),
           FilledButton(
             onPressed: widget.locked || !capture.canBegin ? null : _begin,
             child: Text(
@@ -126,20 +130,28 @@ class _ProductCalibrationPanelState extends State<ProductCalibrationPanel> {
           ),
         ] else ...[
           Text(
-            capture.measuringFull
-                ? 'Place the full bottle on the scale and leave it still.'
-                : 'Place the empty, dry bottle on the scale and leave it still.',
+            capture.placement.grams == null
+                ? (capture.measuringFull
+                      ? 'Place full bottle'
+                      : 'Place empty bottle')
+                : (_ready && capture.canAccept
+                      ? 'Ready to accept'
+                      : 'Hold bottle still'),
+            style: Theme.of(context).textTheme.bodyLarge,
           ),
-          if (capture.placement.grams != null)
+          if (capture.placement.grams != null) ...[
+            const SizedBox(height: 4),
             Text(
               '${capture.placement.grams!.toStringAsFixed(1)} g',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
+          ],
           if (capture.measuringFull &&
               capture.placement.grams != null &&
               capture.placement.grams! <= capture.emptyWeight!)
-            const Text(
-              'The full bottle must weigh more than the empty bottle.',
+            const InlineErrorBanner(
+              message:
+                  'Full bottle must weigh more than the empty bottle. Check the bottle on the scale.',
             ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
@@ -161,21 +173,20 @@ class _ProductCalibrationPanelState extends State<ProductCalibrationPanel> {
                     ? 'Accept full weight'
                     : 'Accept empty weight',
               ),
-            )
-          else
-            const Text(
-              'Waiting for a stable reading. The phone will vibrate when it is ready.',
             ),
         ],
-      ] else
-        const Text(
-          'Both readings accepted. Density is calculated automatically from the weights and labelled bottle volume. Save the product to finish.',
-        ),
-      if (_error != null) Text(_error!),
+      ] else ...[
+        const SizedBox(height: 8),
+        const Text('Both weights saved. Tap Save product to finish.'),
+      ],
+      if (_error != null) InlineErrorBanner(message: _error!),
       if (capture.identifier != null)
-        TextButton(
-          onPressed: widget.locked ? null : capture.reset,
-          child: const Text('Start measurements again'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: widget.locked ? null : capture.reset,
+            child: const Text('Measure again'),
+          ),
         ),
     ],
   );

@@ -127,7 +127,7 @@ class _UserTile extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
-                            'INACTIVE',
+                            'Inactive',
                             style: AppTextStyles.tag.copyWith(
                               color: AppColors.error,
                             ),
@@ -265,35 +265,41 @@ class _RoleDropdown extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return GestureDetector(
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
       onTap: isActive ? () => _showRolePicker(context, ref) : null,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: _roleColor(currentRole).withAlpha(20),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: _roleColor(currentRole).withAlpha(60)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              currentRole,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: _roleColor(currentRole),
-              ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: _roleColor(currentRole).withAlpha(20),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: _roleColor(currentRole).withAlpha(60)),
             ),
-            if (isActive) ...[
-              const SizedBox(width: 2),
-              Icon(
-                Icons.arrow_drop_down,
-                size: 16,
-                color: _roleColor(currentRole),
-              ),
-            ],
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  currentRole,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _roleColor(currentRole),
+                  ),
+                ),
+                if (isActive) ...[
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.arrow_drop_down,
+                    size: 16,
+                    color: _roleColor(currentRole),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

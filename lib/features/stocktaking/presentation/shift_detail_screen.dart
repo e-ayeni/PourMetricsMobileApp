@@ -1,4 +1,3 @@
-import '../../auth/providers/permissions_provider.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -6,10 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../data/stocktake_repository.dart';
+import '../../../core/widgets/error_view.dart';
+import '../../../core/widgets/ux_helpers.dart';
+import '../../auth/providers/permissions_provider.dart';
+import '../../scales/bluetooth_count_panel.dart';
 import '../data/offline_count_sync.dart';
 import '../data/sales_csv.dart';
-import '../../scales/bluetooth_count_panel.dart';
+import '../data/stocktake_repository.dart';
+
+const _countingHelpPoints = [
+  'Count each bottle on the checklist during opening and closing counts.',
+  'PourMetrics uses each bottle’s saved empty bottle weight and calibration to estimate remaining liquor in ml.',
+  'Tap any bottle in the list to view its QR sticker code or enter a manual reading or exception.',
+  'Use the top-right menu during service to record movements, transfers, or sales imports.',
+];
 
 class ShiftDetailScreen extends ConsumerStatefulWidget {
   const ShiftDetailScreen({super.key, required this.shiftId});
@@ -34,6 +43,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
       : objects(
           _data!['sessions'],
         ).where((s) => s['isFinalised'] != true).firstOrNull;
+
   @override
   void initState() {
     super.initState();
@@ -148,9 +158,10 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         ),
       ) ??
       false;
+
   Future<List<String>?> _fields(
     String title,
-    List<(String, String)> fields,
+    List<(String, String, bool)> fields,
   ) async {
     final controls = fields
         .map((f) => TextEditingController(text: f.$2))
@@ -168,6 +179,9 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                 padding: const EdgeInsets.only(bottom: 12),
                 child: TextField(
                   controller: controls[i],
+                  keyboardType: fields[i].$3
+                      ? const TextInputType.numberWithOptions(decimal: true)
+                      : TextInputType.text,
                   maxLines: fields[i].$1.startsWith('reference,') ? 8 : 1,
                   decoration: InputDecoration(labelText: fields[i].$1),
                 ),
@@ -188,7 +202,6 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         ],
       ),
     );
-    // The dialog route may still be animating; controllers are disposed after its transition.
     Future.delayed(const Duration(milliseconds: 400), () {
       for (final control in controls) {
         control.dispose();
@@ -199,14 +212,17 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
 
   Future<void> _manual(Map<String, dynamic> session, [String tag = '']) async {
     final values = await _fields('Manual scale reading', [
-      ('Registered RFID identifier', tag),
-      ('Gross bottle weight (g)', ''),
-      ('Reason for manual entry', ''),
+      ('Bottle QR or RFID sticker', tag, false),
+      ('Total bottle weight (g)', '', true),
+      ('Reason for manual entry', '', false),
     ]);
     if (values == null || !mounted) return;
     final weight = double.tryParse(values[1]);
     if (weight == null || !weight.isFinite || weight < 0 || values[2].isEmpty) {
-      setState(() => _error = 'Enter a valid weight and explanation.');
+      setState(
+        () => _error =
+            'Enter a valid bottle weight in grams and explain why you entered it manually.',
+      );
       return;
     }
     await _run(
@@ -222,15 +238,16 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     Map<String, dynamic> session,
     Map<String, dynamic> entry,
   ) async {
-    final values = await _fields('Resolve missing / exceptional bottle', [
-      ('Confirmed remaining quantity (ml)', ''),
-      ('Reason — missing does not mean empty', ''),
+    final values = await _fields('Resolve missing or broken bottle', [
+      ('Confirmed remaining quantity (ml)', '', true),
+      ('Reason — missing does not mean empty', '', false),
     ]);
     if (values == null || !mounted) return;
     final qty = double.tryParse(values[0]);
     if (qty == null || !qty.isFinite || qty < 0 || values[1].isEmpty) {
       setState(
-        () => _error = 'Confirm the quantity and explain the exception.',
+        () => _error =
+            'Enter the confirmed quantity in ml and explain the exception.',
       );
       return;
     }
@@ -246,11 +263,12 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     final sync = ref.read(offlineCountSyncProvider);
     await sync.sync();
     if (await sync.hasUnsettled(session['id'] as String)) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error =
-              'Finish removal and reconnect to reconcile all accepted readings before finalising.',
+              'Remove the last bottle and reconnect to sync all readings before finalising.',
         );
+      }
       return;
     }
 
@@ -277,11 +295,13 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'This records the trading cutoff. Keep stock unchanged while counting.',
+                'This sets the trading cutoff. Keep bottles unchanged while counting.',
               ),
+              const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                value: device,
+                initialValue: device,
                 isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Scale'),
                 items: _stations
                     .map(
                       (s) => DropdownMenuItem(
@@ -334,6 +354,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     final quantity = TextEditingController(),
         reason = TextEditingController(),
         reference = TextEditingController(text: newStocktakeId());
+    String? dialogError;
     final body = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -342,31 +363,29 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DropdownButtonFormField<String>(
-                  value: kind,
+                  initialValue: kind,
                   decoration: const InputDecoration(labelText: 'Type'),
-                  items:
-                      [
-                            'Sale',
-                            'Refund',
-                            'Inbound',
-                            'Outbound',
-                            'Waste',
-                            'Comp',
-                            'Breakage',
-                          ]
-                          .map(
-                            (v) => DropdownMenuItem(value: v, child: Text(v)),
-                          )
-                          .toList(),
+                  items: const [
+                    'Sale',
+                    'Refund',
+                    'Inbound',
+                    'Outbound',
+                    'Waste',
+                    'Comp',
+                    'Breakage',
+                  ].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
                   onChanged: (v) => set(() {
                     kind = v!;
                     bottle = null;
+                    dialogError = null;
                   }),
                 ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: product,
+                  initialValue: product,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Product'),
                   items: _products
@@ -380,25 +399,32 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   onChanged: (v) => set(() {
                     product = v;
                     bottle = null;
+                    dialogError = null;
                   }),
                 ),
-                DropdownButtonFormField<String>(
-                  value: bottle,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Bottle (required for inbound)',
+                if (kind == 'Inbound' || kind == 'Outbound') ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: bottle,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: kind == 'Inbound'
+                          ? 'Bottle (required)'
+                          : 'Bottle (optional)',
+                    ),
+                    items: _bottles
+                        .where((b) => b['productId'] == product)
+                        .map(
+                          (b) => DropdownMenuItem(
+                            value: b['id'] as String,
+                            child: Text(b['rfidTag'] as String),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) => set(() => bottle = v),
                   ),
-                  items: _bottles
-                      .where((b) => b['productId'] == product)
-                      .map(
-                        (b) => DropdownMenuItem(
-                          value: b['id'] as String,
-                          child: Text(b['rfidTag'] as String),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) => set(() => bottle = v),
-                ),
+                ],
+                const SizedBox(height: 12),
                 TextField(
                   controller: quantity,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -406,19 +432,25 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   ),
                   decoration: const InputDecoration(labelText: 'Quantity (ml)'),
                 ),
-                TextField(
-                  controller: reference,
-                  decoration: const InputDecoration(
-                    labelText: 'Unique receipt-line / movement reference',
-                  ),
-                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: reason,
                   decoration: const InputDecoration(labelText: 'Reason'),
                 ),
-                const Text(
-                  'Inbound/outbound changes stock at this location. Waste, comps and breakage explain physical depletion; record each once.',
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('Custom reference (optional)'),
+                  children: [
+                    TextField(
+                      controller: reference,
+                      decoration: const InputDecoration(
+                        labelText: 'Movement reference',
+                      ),
+                    ),
+                  ],
                 ),
+                if (dialogError != null)
+                  InlineErrorBanner(message: dialogError!),
               ],
             ),
           ),
@@ -430,13 +462,23 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
             FilledButton(
               onPressed: () {
                 final qty = double.tryParse(quantity.text);
-                if (product == null ||
-                    qty == null ||
-                    !qty.isFinite ||
-                    qty <= 0 ||
-                    reason.text.trim().isEmpty ||
-                    reference.text.trim().isEmpty ||
-                    kind == 'Inbound' && bottle == null) {
+                if (product == null) {
+                  set(() => dialogError = 'Select a product.');
+                  return;
+                }
+                if (kind == 'Inbound' && bottle == null) {
+                  set(
+                    () => dialogError =
+                        'Select the bottle for an inbound movement.',
+                  );
+                  return;
+                }
+                if (qty == null || !qty.isFinite || qty <= 0) {
+                  set(() => dialogError = 'Enter a quantity greater than 0 ml.');
+                  return;
+                }
+                if (reason.text.trim().isEmpty) {
+                  set(() => dialogError = 'Enter a short reason.');
                   return;
                 }
                 Navigator.pop(c, {
@@ -445,7 +487,9 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   'bottleId': bottle,
                   'quantityMl': qty,
                   'reason': reason.text.trim(),
-                  'reference': reference.text.trim(),
+                  'reference': reference.text.trim().isEmpty
+                      ? newStocktakeId()
+                      : reference.text.trim(),
                   'effectiveAt':
                       _data!['tradingEndedAt'] ??
                       DateTime.now().toUtc().toIso8601String(),
@@ -476,7 +520,6 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         if (mounted) setState(() => _pendingAdjustment = null);
       } on DioException catch (e) {
         final status = e.response?.statusCode;
-        // A rejected request can be corrected; a timeout keeps its original reference for retry.
         if (mounted &&
             status != null &&
             status >= 400 &&
@@ -496,7 +539,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
       return;
     }
     final values = await _fields('Paste mapped sales CSV', [
-      ('reference,productId,quantity,servingMl', ''),
+      ('reference,productId,quantity,servingMl', '', false),
     ]);
     if (values == null || !mounted) return;
     try {
@@ -558,7 +601,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     if (shifts.isEmpty || bottles.isEmpty) {
       setState(
         () => _error =
-            'A transfer needs an active bottle here and a trading shift at another location in this venue.',
+            'A transfer needs an active bottle here and an open shift in another stock area.',
       );
       return;
     }
@@ -567,6 +610,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     final qty = TextEditingController(),
         reason = TextEditingController(),
         reference = newStocktakeId();
+    String? dialogError;
     final body = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -575,9 +619,11 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 DropdownButtonFormField<String>(
-                  value: destination,
+                  initialValue: destination,
+                  decoration: const InputDecoration(labelText: 'Destination'),
                   items: shifts
                       .map(
                         (s) => DropdownMenuItem(
@@ -588,28 +634,39 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                       .toList(),
                   onChanged: (v) => set(() => destination = v!),
                 ),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: bottle,
+                  initialValue: bottle,
+                  decoration: const InputDecoration(labelText: 'Bottle'),
                   items: bottles
                       .map(
                         (b) => DropdownMenuItem(
                           value: b['id'] as String,
-                          child: Text(b['rfidTag'] as String),
+                          child: Text(
+                            '${b['productName'] ?? 'Bottle'} · ${b['rfidTag']}',
+                          ),
                         ),
                       )
                       .toList(),
                   onChanged: (v) => set(() => bottle = v!),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: qty,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'Quantity transferred (ml)',
                   ),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: reason,
                   decoration: const InputDecoration(labelText: 'Reason'),
                 ),
+                if (dialogError != null)
+                  InlineErrorBanner(message: dialogError!),
               ],
             ),
           ),
@@ -621,10 +678,12 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
             FilledButton(
               onPressed: () {
                 final ml = double.tryParse(qty.text);
-                if (ml == null ||
-                    !ml.isFinite ||
-                    ml <= 0 ||
-                    reason.text.trim().isEmpty) {
+                if (ml == null || !ml.isFinite || ml <= 0) {
+                  set(() => dialogError = 'Enter a quantity greater than 0 ml.');
+                  return;
+                }
+                if (reason.text.trim().isEmpty) {
+                  set(() => dialogError = 'Enter a short reason.');
                   return;
                 }
                 Navigator.pop(c, {
@@ -673,12 +732,12 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
           .firstOrNull;
       if (bottle == null) {
         throw StateError(
-          'Register the issued sticker and bottle before continuing.',
+          'Receive this bottle and link its sticker before continuing.',
         );
       }
       if (session['stage'] != 'Opening') {
         throw StateError(
-          'Record an inbound movement for this new bottle, then refresh the count.',
+          'Record an inbound movement for this new bottle from the menu, then refresh.',
         );
       }
       await _repo.command('sessions/${session['id']}/include-bottle', {
@@ -691,12 +750,13 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     final entries = objects(session['entries']);
     final values = await _fields('Development station simulator', [
       (
-        'RFID tag',
+        'Bottle tag',
         entries.where((e) => e['quantityMl'] == null).firstOrNull?['tag']
                 as String? ??
             '',
+        false,
       ),
-      ('Weight (g)', '1100'),
+      ('Weight (g)', '1100', true),
     ]);
     if (values == null || !mounted) return;
     final weight = double.tryParse(values[1]);
@@ -720,85 +780,191 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     });
   }
 
+  Future<void> _cancelShift() async {
+    final v = await _fields('Cancel shift', [('Reason', '', false)]);
+    if (v != null && v[0].isNotEmpty && mounted) {
+      await _run(
+        () => _repo.command('shifts/${widget.shiftId}/cancel', v[0]),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
+    final status = _data == null ? null : _shift['status'] as String;
+    final station = session == null
+        ? null
+        : _stations.where((d) => d['id'] == session['deviceId']).firstOrNull;
+    final bluetoothIdentifier = station?['bluetoothIdentifier'] as String?;
+    final candidate = session == null ? null : object(session['candidate']);
+    final candidateState = candidate?['state'] as String?;
+
+    final menuItems = <PopupMenuEntry<String>>[];
+    if (_data != null) {
+      if (session != null &&
+          bluetoothIdentifier == null &&
+          ref.can('counts.override') &&
+          candidateState == 'Idle') {
+        menuItems.add(
+          const PopupMenuItem(
+            value: 'manual',
+            child: Text('Manual scale reading'),
+          ),
+        );
+      }
+      if (status == 'Trading' && ref.can('stock.move')) {
+        menuItems.add(
+          const PopupMenuItem(
+            value: 'transfer',
+            child: Text('Transfer to another area'),
+          ),
+        );
+      }
+      if (['Trading', 'Closing'].contains(status) && ref.can('stock.adjust')) {
+        menuItems.add(
+          const PopupMenuItem(
+            value: 'adjust',
+            child: Text('Record movement or sales'),
+          ),
+        );
+      }
+      if (['Trading', 'Closing'].contains(status) && ref.can('sales.import')) {
+        menuItems.add(
+          const PopupMenuItem(
+            value: 'import',
+            child: Text('Import sales CSV'),
+          ),
+        );
+      }
+      if (kDebugMode &&
+          _data!['simulatorAvailable'] == true &&
+          session != null) {
+        menuItems.add(
+          const PopupMenuItem(
+            value: 'sim_place',
+            child: Text('Place simulated bottle'),
+          ),
+        );
+        if (candidate?['placementId'] != null) {
+          menuItems.add(
+            const PopupMenuItem(
+              value: 'sim_remove',
+              child: Text('Remove simulated bottle'),
+            ),
+          );
+        }
+      }
+      if (ref.can('counts.approve') &&
+          !['Closed', 'Cancelled'].contains(status)) {
+        menuItems.add(
+          const PopupMenuItem(value: 'cancel', child: Text('Cancel shift')),
+        );
+      }
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(_data == null ? 'Stocktake' : _shift['name'] as String),
+        title: Text(_data == null ? 'Count bottles' : _shift['name'] as String),
         actions: [
+          const HelpIconButton(
+            title: 'Counting help',
+            points: _countingHelpPoints,
+          ),
           IconButton(
+            tooltip: 'Refresh',
             onPressed: _busy ? null : () => _load(setup: true),
             icon: const Icon(Icons.refresh),
           ),
+          if (menuItems.isNotEmpty)
+            PopupMenuButton<String>(
+              tooltip: 'Shift actions',
+              enabled: !_busy,
+              onSelected: (action) {
+                switch (action) {
+                  case 'manual':
+                    if (session != null) _manual(session);
+                  case 'transfer':
+                    _transfer();
+                  case 'adjust':
+                    _adjust();
+                  case 'import':
+                    _importSales();
+                  case 'cancel':
+                    _cancelShift();
+                  case 'sim_place':
+                    if (session != null) _simulate(session);
+                  case 'sim_remove':
+                    if (session != null && candidate?['placementId'] != null) {
+                      _run(
+                        () => _repo.command(
+                          'sessions/${session['id']}/simulate',
+                          {
+                            'placementId': candidate!['placementId'],
+                            'eventId': newStocktakeId(),
+                            'tag': null,
+                            'weightG': 0,
+                            'measuredAt': DateTime.now()
+                                .toUtc()
+                                .toIso8601String(),
+                            'removed': true,
+                          },
+                        ),
+                      );
+                    }
+                }
+              },
+              itemBuilder: (_) => menuItems,
+            ),
         ],
       ),
       body: _data == null
-          ? Center(
-              child: _error == null
-                  ? const CircularProgressIndicator()
-                  : Text(_error!),
-            )
+          ? (_error == null
+                ? const Center(child: CircularProgressIndicator())
+                : ErrorView(
+                    message: _error!,
+                    onRetry: () => _load(setup: true),
+                  ))
           : RefreshIndicator(
               onRefresh: () => _load(setup: true),
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(
-                    _shift['status'] as String,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  if (_error != null)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(_error!),
-                      ),
+                  if (session == null)
+                    Text(
+                      _shift['status'] as String,
+                      style: Theme.of(context).textTheme.headlineSmall,
                     ),
+                  if (_error != null) InlineErrorBanner(message: _error!),
                   if (_busy) const LinearProgressIndicator(),
-                  if (_pendingAdjustment != null)
+                  if (_pendingAdjustment != null) ...[
+                    const NoticeBanner(
+                      message:
+                          'A movement did not finish saving. Tap below to retry safely without duplicating.',
+                    ),
                     FilledButton(
                       onPressed: _busy ? null : _retryAdjustment,
-                      child: const Text(
-                        'Retry pending movement using the same reference',
-                      ),
+                      child: const Text('Retry pending movement'),
                     ),
+                  ],
                   if (session != null) ..._countWidgets(session),
                   if (_shift['status'] == 'Trading') ...[
+                    const SizedBox(height: 8),
                     const Text(
-                      'Opening count approved. Record stock movements and sales during service.',
+                      'Opening count complete. Start the closing count when service ends.',
                     ),
+                    const SizedBox(height: 12),
                     FilledButton(
                       onPressed: _busy || !ref.can('counts.perform')
                           ? null
                           : _closing,
                       child: const Text('Stop service & start closing count'),
                     ),
-                    OutlinedButton(
-                      onPressed: _busy || !ref.can('stock.move')
-                          ? null
-                          : _transfer,
-                      child: const Text('Transfer to another bar location'),
-                    ),
                   ],
-                  if (['Trading', 'Closing'].contains(_shift['status']))
-                    OutlinedButton(
-                      onPressed: _busy || !ref.can('stock.adjust')
-                          ? null
-                          : _adjust,
-                      child: const Text('Record movement / sales'),
-                    ),
-                  if (['Trading', 'Closing'].contains(_shift['status']))
-                    OutlinedButton(
-                      onPressed: _busy || !ref.can('sales.import')
-                          ? null
-                          : _importSales,
-                      child: const Text('Import mapped sales CSV'),
-                    ),
                   if (_data!['report'] != null) ...[
-                    const Text(
-                      'Shift closed. Approved quantities and reconciliation are locked.',
-                    ),
+                    const SizedBox(height: 8),
+                    const Text('Shift closed. Quantities are locked.'),
+                    const SizedBox(height: 8),
                     ...objects(_data!['report']).map(
                       (r) => Card(
                         child: ListTile(
@@ -810,56 +976,66 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                         ),
                       ),
                     ),
-                    const Text(
-                      'Detailed reports and CSV exports are available in the web dashboard. Variance is a review signal, not proof of theft.',
-                    ),
                   ],
+                  const SizedBox(height: 12),
                   ExpansionTile(
                     title: const Text('Movements and sales'),
-                    children: objects(_data!['adjustments'])
-                        .map(
-                          (a) => ListTile(
-                            title: Text('${a['kind']} · ${a['quantityMl']} ml'),
-                            subtitle: Text(
-                              '${a['reference']} · ${a['reason']}',
+                    children: objects(_data!['adjustments']).isEmpty
+                        ? [
+                            const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: Text('No movements recorded.'),
                             ),
-                          ),
-                        )
-                        .toList(),
+                          ]
+                        : objects(_data!['adjustments'])
+                              .map(
+                                (a) => ListTile(
+                                  title: Text(
+                                    '${a['kind']} · ${a['quantityMl']} ml',
+                                  ),
+                                  subtitle: Text('${a['reason']}'),
+                                  trailing: const Icon(
+                                    Icons.chevron_right,
+                                    size: 18,
+                                  ),
+                                  onTap: () => showDetailsDialog(
+                                    context,
+                                    title: '${a['kind']} · ${a['quantityMl']} ml',
+                                    details: [
+                                      ('Reason', '${a['reason']}'),
+                                      ('Reference', '${a['reference']}'),
+                                    ],
+                                  ),
+                                ),
+                              )
+                              .toList(),
                   ),
                   ExpansionTile(
                     title: const Text('Audit history'),
-                    children: objects(_data!['audit'])
-                        .map(
-                          (a) => ListTile(
-                            title: Text(a['action'] as String),
-                            subtitle: Text('${a['at']} · ${a['detail']}'),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                  if (ref.can('counts.approve') &&
-                      !['Closed', 'Cancelled'].contains(_shift['status']))
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () async {
-                              final v = await _fields('Cancel shift', [
-                                ('Reason', ''),
-                              ]);
-                              if (v != null && v[0].isNotEmpty && mounted) {
-                                await _run(
-                                  () => _repo.command(
-                                    'shifts/${widget.shiftId}/cancel',
-                                    v[0],
+                    children: objects(_data!['audit']).isEmpty
+                        ? [
+                            const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: Text('No audit entries yet.'),
+                            ),
+                          ]
+                        : objects(_data!['audit'])
+                              .map(
+                                (a) => ListTile(
+                                  title: Text(a['action'] as String),
+                                  subtitle: Text('${a['detail']}'),
+                                  onTap: () => showDetailsDialog(
+                                    context,
+                                    title: a['action'] as String,
+                                    details: [
+                                      ('Time', '${a['at']}'),
+                                      ('Detail', '${a['detail']}'),
+                                    ],
                                   ),
-                                );
-                              }
-                            },
-                      child: const Text(
-                        'Cancel shift and retain audit records',
-                      ),
-                    ),
+                                ),
+                              )
+                              .toList(),
+                  ),
                 ],
               ),
             ),
@@ -870,17 +1046,19 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     final entries = objects(session['entries']),
         candidate = object(session['candidate']),
         state = candidate['state'] as String;
+    final counted = entries.where((e) => e['quantityMl'] != null).length;
     final allCounted = entries.every((e) => e['quantityMl'] != null);
     final station = _stations
         .where((d) => d['id'] == session['deviceId'])
         .firstOrNull;
     final bluetoothIdentifier = station?['bluetoothIdentifier'] as String?;
     return [
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
       Text(
-        '${session['stage']} count · ${entries.where((e) => e['quantityMl'] != null).length} / ${entries.length}',
+        '${session['stage']} count · $counted / ${entries.length}',
         style: Theme.of(context).textTheme.titleLarge,
       ),
+      const SizedBox(height: 8),
       if (bluetoothIdentifier == null)
         Card(
           child: Padding(
@@ -888,29 +1066,35 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(switch (state) {
-                  'Idle' => 'Place the next tagged bottle on the station',
-                  'ReadyToAccept' => 'Stable reading ready',
-                  'AcceptedAwaitingRemoval' => 'Accepted — remove the bottle',
-                  _ => 'Waiting for a stable, identified reading',
-                }),
-                if (candidate['productName'] != null)
-                  Text(candidate['productName'] as String),
-                if (candidate['tag'] != null) Text('RFID: ${candidate['tag']}'),
-                if (candidate['weightG'] != null)
+                Text(
+                  switch (state) {
+                    'Idle' => 'Place bottle',
+                    'ReadyToAccept' => 'Stable reading ready',
+                    'AcceptedAwaitingRemoval' => 'Remove bottle',
+                    _ => 'Hold bottle still',
+                  },
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (candidate['productName'] != null) ...[
+                  const SizedBox(height: 6),
                   Text(
-                    '${(candidate['weightG'] as num).toStringAsFixed(1)} g',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                    candidate['productName'] as String,
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
+                ],
                 if (candidate['quantityMl'] != null)
                   Text(
                     'Estimated remaining: ${(candidate['quantityMl'] as num).toStringAsFixed(1)} ml',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                if (candidate['weightG'] != null)
+                  Text(
+                    '${(candidate['weightG'] as num).toStringAsFixed(1)} g',
                   ),
                 if (candidate['issue'] != null)
-                  Text(candidate['issue'] as String),
-                if (ref.can('counts.perform') &&
-                    state == 'ReadyToAccept' &&
-                    bluetoothIdentifier == null)
+                  InlineErrorBanner(message: candidate['issue'] as String),
+                if (ref.can('counts.perform') && state == 'ReadyToAccept') ...[
+                  const SizedBox(height: 12),
                   FilledButton(
                     onPressed: _busy
                         ? null
@@ -922,23 +1106,16 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                           ),
                     child: const Text('Accept & Next'),
                   ),
-                OutlinedButton(
-                  onPressed:
-                      !_busy && ref.can('counts.override') && state == 'Idle'
-                      ? () => _manual(session)
-                      : null,
-                  child: const Text('Enter an explained manual scale reading'),
-                ),
-                if (state == 'UnknownTag' && candidate['tag'] != null)
-                  TextButton(
+                ],
+                if (state == 'UnknownTag' && candidate['tag'] != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton(
                     onPressed: _busy
                         ? null
                         : () => _registerCandidate(session, candidate),
-                    child: const Text('Register this bottle'),
+                    child: const Text('Receive this bottle'),
                   ),
-                const Text(
-                  'Bottle tare and liquid density determine the estimate. Real hardware accuracy must be validated.',
-                ),
+                ],
               ],
             ),
           ),
@@ -959,44 +1136,25 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
             unawaited(_load());
           },
         ),
-      if (kDebugMode && _data!['simulatorAvailable'] == true)
-        ExpansionTile(
-          title: const Text('Development simulator'),
-          children: [
-            TextButton(
-              onPressed: _busy || state == 'AcceptedAwaitingRemoval'
-                  ? null
-                  : () => _simulate(session),
-              child: const Text('Place / update simulated bottle'),
-            ),
-            TextButton(
-              onPressed: _busy || candidate['placementId'] == null
-                  ? null
-                  : () => _run(
-                      () =>
-                          _repo.command('sessions/${session['id']}/simulate', {
-                            'placementId': candidate['placementId'],
-                            'eventId': newStocktakeId(),
-                            'tag': null,
-                            'weightG': 0,
-                            'measuredAt': DateTime.now()
-                                .toUtc()
-                                .toIso8601String(),
-                            'removed': true,
-                          }),
-                    ),
-              child: const Text('Remove simulated bottle'),
-            ),
-          ],
-        ),
+      const SizedBox(height: 8),
       ...entries.map(
         (e) => Card(
           child: ListTile(
             title: Text(e['productName'] as String),
             subtitle: Text(
-              '${e['tag']}\n${e['quantityMl'] ?? 'Not counted'}${e['quantityMl'] != null ? ' ml · ${e['source'] == 'MobileBluetoothOffline' ? 'QR scale reading' : e['source']}' : ''}${e['exceptionReason'] != null ? '\n${e['exceptionReason']}' : ''}',
+              '${e['quantityMl'] == null ? 'Not counted' : '${(e['quantityMl'] as num).toStringAsFixed(1)} ml'}${e['exceptionReason'] != null ? '\n${e['exceptionReason']}' : ''}',
             ),
-            isThreeLine: true,
+            onTap: () => showDetailsDialog(
+              context,
+              title: e['productName'] as String,
+              details: [
+                ('Bottle QR', '${e['tag']}'),
+                if (e['source'] != null && '${e['source']}'.isNotEmpty)
+                  ('Source', '${e['source']}'),
+                if (e['exceptionReason'] != null)
+                  ('Exception', '${e['exceptionReason']}'),
+              ],
+            ),
             trailing: PopupMenuButton<String>(
               enabled: !_busy && ref.can('counts.override') && state == 'Idle',
               onSelected: (v) {
@@ -1006,12 +1164,12 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   _resolve(session, e);
                 }
               },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
+              itemBuilder: (_) => const [
+                PopupMenuItem(
                   value: 'manual',
                   child: Text('Manual scale reading'),
                 ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'exception',
                   child: Text('Resolve exception'),
                 ),
@@ -1020,6 +1178,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
           ),
         ),
       ),
+      const SizedBox(height: 12),
       FilledButton(
         onPressed:
             !_busy &&

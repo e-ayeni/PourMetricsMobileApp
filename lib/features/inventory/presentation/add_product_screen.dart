@@ -11,8 +11,16 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/providers/dio_provider.dart';
+import '../../../core/widgets/ux_helpers.dart';
 import '../providers/inventory_provider.dart';
 import 'barcode_scanner_screen.dart';
+
+const _calibrationHelpPoints = [
+  'Calibration measures one empty, dry bottle and one full bottle of the same product and size.',
+  'Use the same cap or pourer setup for both weights.',
+  'PourMetrics uses those weights and the bottle size to calculate liquid density automatically.',
+  'If you do not have a Bluetooth scale connected, you can enter measured weights manually on the final step.',
+];
 
 class AddProductScreen extends ConsumerStatefulWidget {
   const AddProductScreen({
@@ -466,7 +474,15 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Product')),
+      appBar: AppBar(
+        title: const Text('Add product'),
+        actions: const [
+          HelpIconButton(
+            title: 'Calibration help',
+            points: _calibrationHelpPoints,
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -475,12 +491,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
-                  if (_catalogueItem != null) ...[
+                  if (_catalogueItem != null)
                     CatalogueImage(data: _catalogueItem!),
-                    const Text(
-                      'Shared product identity selected. Enter your business pricing and measured calibration values; these remain private to your business.',
-                    ),
-                  ],
                   switch (_step) {
                     0 => _buildSetupChoice(),
                     1 => _buildDetailsStep(),
@@ -509,14 +521,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   Widget _buildSetupChoice() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Measure your bottle', style: AppTextStyles.heading),
+      Text('Before you start', style: AppTextStyles.heading),
       const SizedBox(height: 12),
       const Text(
-        'Choose the product and bottle size, enter your pricing, then use the Bluetooth scale to measure an empty bottle and a full bottle. The app calculates density automatically.',
-      ),
-      const SizedBox(height: 12),
-      const Text(
-        'You will need an empty, dry bottle and a full bottle of the same product and size, with the same cap or pourer setup.',
+        'Have an empty, dry bottle and a full bottle of the same size ready, with the same cap or pourer.',
       ),
     ],
   );
@@ -526,12 +534,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Product details', style: AppTextStyles.heading),
-        const SizedBox(height: 8),
-        Text(
-          'Start with the bottle basics. Barcode scanning is optional.',
-          style: AppTextStyles.caption,
-        ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         Row(
           children: [
             Expanded(
@@ -539,7 +542,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                 controller: _barcode,
                 readOnly: widget.catalogueProductId != null,
                 decoration: const InputDecoration(
-                  labelText: 'Barcode',
+                  labelText: 'Barcode (optional)',
                   hintText: 'Scan or enter manually',
                   prefixIcon: Icon(Icons.qr_code),
                 ),
@@ -553,7 +556,9 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             ),
             const SizedBox(width: 8),
             IconButton.filled(
-              style: IconButton.styleFrom(backgroundColor: AppColors.primary),
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.primaryDark,
+              ),
               icon: const Icon(Icons.camera_alt, color: Colors.white),
               onPressed: _submitting || widget.catalogueProductId != null
                   ? null
@@ -562,6 +567,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             ),
             if (!_barcodeChecked && _barcode.text.isNotEmpty)
               IconButton(
+                tooltip: 'Check barcode',
                 icon: const Icon(Icons.search),
                 onPressed: _submitting
                     ? null
@@ -589,18 +595,22 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           hint: 'Size printed on label',
           numeric: true,
         ),
-        TextFormField(
-          controller: _imageUrl,
-          readOnly: widget.catalogueProductId != null,
-          decoration: const InputDecoration(
-            labelText: 'Product image URL (optional)',
-            hintText: 'https://.../bottle.jpg',
-            prefixIcon: Icon(Icons.image_outlined),
-            helperText:
-                'The API currently stores a hosted image URL for the product.',
+        if (widget.catalogueProductId == null)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Optional image link'),
+            children: [
+              TextFormField(
+                controller: _imageUrl,
+                decoration: const InputDecoration(
+                  labelText: 'Product image URL',
+                  hintText: 'https://.../bottle.jpg',
+                  prefixIcon: Icon(Icons.image_outlined),
+                ),
+                keyboardType: TextInputType.url,
+              ),
+            ],
           ),
-          keyboardType: TextInputType.url,
-        ),
       ],
     );
   }
@@ -610,19 +620,12 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Pricing and serving size', style: AppTextStyles.heading),
-        const SizedBox(height: 8),
-        const Text(
-          'Product details and bottle size come from the catalogue. Add your venue pricing below. Bottle weights are measured in the next step.',
-        ),
         const SizedBox(height: 16),
         _Field(
           label: 'Standard shot (ml)',
           controller: _standardPour,
-          hint: 'Enter serving size',
+          hint: 'e.g. 25',
           numeric: true,
-        ),
-        const Text(
-          'Default serving size: 25 ml. Change it to match your venue.',
         ),
         DropdownButtonFormField<String>(
           initialValue: _currency,
@@ -636,6 +639,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           ].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
           onChanged: (value) => setState(() => _currency = value!),
         ),
+        const SizedBox(height: 14),
         _Field(
           label: 'Selling price / shot',
           controller: _sellingPrice,
@@ -649,11 +653,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           numeric: true,
         ),
         ExpansionTile(
-          title: const Text('Advanced counting and pour settings'),
-          subtitle: const Text(
-            'Pour defaults: 3 ml and 10%. Change only when needed.',
-          ),
+          tilePadding: EdgeInsets.zero,
+          title: const Text('Advanced pour settings'),
           children: [
+            const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               initialValue: _toleranceMode,
               decoration: const InputDecoration(
@@ -666,6 +669,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
               ],
               onChanged: (v) => setState(() => _toleranceMode = v!),
             ),
+            const SizedBox(height: 12),
             _Field(
               label: 'Allowed pour range (ml)',
               controller: _toleranceMl,
@@ -693,7 +697,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   Widget _buildBottleStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Measure empty and full bottles', style: AppTextStyles.heading),
+      Text('Weigh empty and full bottles', style: AppTextStyles.heading),
       const SizedBox(height: 12),
       if (!_manualFallback) ...[
         ProductCalibrationPanel(capture: _capture, locked: _submitting),
@@ -702,9 +706,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           child: const Text('Enter measured weights manually instead'),
         ),
       ] else ...[
-        const Text(
-          'Manual fallback: enter actual empty and full scale readings. Density is still calculated automatically; do not enter sample weights.',
-        ),
+        const Text('Enter the actual empty and full bottle weights in grams.'),
+        const SizedBox(height: 12),
         _Field(
           label: 'Empty bottle weight (g)',
           controller: _emptyWeight,
@@ -724,12 +727,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       ],
       const SizedBox(height: 16),
       _SummaryCard(
-        title: _manualReady ? 'Measurements ready' : 'Measurements needed',
+        title: _manualReady ? 'Ready to save' : 'Weights needed',
         lines: [
           '${_name.text} · ${_bottleVolume.text} ml bottle',
           '${_standardPour.text} ml shot · $_currency ${_sellingPrice.text} / shot',
-          if (_manualReady)
-            'Calibration calculated automatically from the measured weights.',
         ],
       ),
     ],

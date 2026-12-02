@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/error_view.dart';
+import '../../../core/widgets/ux_helpers.dart';
 import '../../../core/models/user_profile.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/profile_provider.dart';
@@ -75,11 +76,21 @@ class _ProfileBody extends ConsumerWidget {
             icon: Icons.email_outlined, label: 'Email', value: profile.email),
         _InfoTile(
             icon: Icons.person_outlined, label: 'Role', value: profile.role),
-        _InfoTile(
-          icon: Icons.fingerprint,
-          label: 'User ID',
-          value: profile.id,
-          mono: true,
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => showDetailsDialog(
+              context,
+              title: 'Account details',
+              details: [
+                ('Email', profile.email),
+                ('Role', profile.role),
+                ('User ID', profile.id),
+              ],
+            ),
+            icon: const Icon(Icons.info_outline, size: 18),
+            label: const Text('Account details'),
+          ),
         ),
 
         // ── Admin tools ───────────────────────────────────────────────────
@@ -153,13 +164,11 @@ class _InfoTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
-    this.mono = false,
   });
 
   final IconData icon;
   final String label;
   final String value;
-  final bool mono;
 
   @override
   Widget build(BuildContext context) {
@@ -173,15 +182,16 @@ class _InfoTile extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.info_outline, color: AppColors.primaryDark, size: 20),
+          Icon(icon, color: AppColors.primaryDark, size: 20),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: AppTextStyles.label),
-              Text(value,
-                  style: mono ? AppTextStyles.mono : AppTextStyles.body),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: AppTextStyles.label),
+                Text(value, style: AppTextStyles.body),
+              ],
+            ),
           ),
         ],
       ),

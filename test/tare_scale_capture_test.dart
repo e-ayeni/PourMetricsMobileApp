@@ -4,6 +4,21 @@ import 'bluetooth_scale_test.dart' show TestScale;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('tare accepts four real LeFu observations 2.6 seconds apart', () {
+    final scale = TestScale();
+    var now = DateTime.now().toUtc();
+    final capture = TareScaleCapture(scale, clock: () => now);
+    scale.emit(0, now);
+    capture.begin('PM-TARE');
+    for (var i = 0; i < 4; i++) {
+      now = now.add(const Duration(milliseconds: 2600));
+      scale.emit(420, now);
+    }
+    expect(capture.canAccept, true);
+    expect(capture.samples, hasLength(4));
+    capture.dispose();
+    scale.dispose();
+  });
   test(
       'tare requires empty platform and four genuine stable observations; stale and overload cannot accept',
       () {

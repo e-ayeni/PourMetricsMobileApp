@@ -401,7 +401,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Scan manufacturer barcode'));
+      await tester.tap(find.text('Scan bottle barcode'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Use this product'),
@@ -415,8 +415,8 @@ void main() {
       await tester.tap(find.text('Use this product'));
       await tester.pumpAndSettle();
       expect(receiving.barcodeLookups, 2);
-      await tester.scrollUntilVisible(find.text('Scan QR sticker for this bottle'),180,scrollable:find.byType(Scrollable).first);
-      expect(find.text('Scan QR sticker for this bottle'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Scan bottle QR'),180,scrollable:find.byType(Scrollable).first);
+      expect(find.text('Scan bottle QR'), findsOneWidget);
     },
   );
 }

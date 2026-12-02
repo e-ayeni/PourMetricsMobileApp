@@ -131,17 +131,13 @@ class _ActiveFilterBar extends StatelessWidget {
           if (filter.oversizeOnly ||
               filter.afterHoursOnly ||
               filter.preset != DatePreset.today)
-            GestureDetector(
-              onTap: () {
+            TextButton(
+              onPressed: () {
                 ref.read(poursFilterProvider.notifier).state =
                     PoursFilter.today();
                 ref.read(poursPageProvider.notifier).state = 1;
               },
-              child: const Text('Clear',
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.primaryDark,
-                      fontWeight: FontWeight.w600)),
+              child: const Text('Clear'),
             ),
         ],
       ),
@@ -402,9 +398,9 @@ class _PourEventTile extends StatelessWidget {
                     Row(
                       children: [
                         if (isOversize)
-                          _Tag('OVERSIZE', AppColors.warning),
+                          _Tag('Oversize', AppColors.warning),
                         if (isAfterHours)
-                          _Tag('AFTER HOURS', Colors.purple),
+                          _Tag('After hours', Colors.purple),
                       ],
                     ),
                   ],

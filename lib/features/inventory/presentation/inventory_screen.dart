@@ -1,15 +1,15 @@
-import '../../../core/utils/money.dart';
-import '../../auth/providers/permissions_provider.dart';
-import '../../receiving/data/receiving_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/widgets/bottle_fill_widget.dart';
 import '../../../core/widgets/error_view.dart';
-import '../providers/inventory_provider.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
+import '../../auth/providers/permissions_provider.dart';
+import '../../receiving/data/receiving_repository.dart';
+import '../providers/inventory_provider.dart';
 
 enum _BottleFilter { all, stockroom, bar, onCoaster, low }
 
@@ -44,6 +44,18 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
   @override
   Widget build(BuildContext context) {
     final receiving = ref.watch(receivingAccessProvider).valueOrNull;
+    final canReceive =
+        receiving?['canReceive'] == true && ref.can('stock.receive');
+    final canControls = [
+      'stock.receive',
+      'deliveries.view',
+      'deliveries.manage',
+      'deliveries.approve',
+      'receiving.exceptions.approve',
+      'qr.view',
+      'qr.issue',
+      'qr.print',
+    ].any(ref.can);
 
     return Scaffold(
       appBar: AppBar(
@@ -55,7 +67,43 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
             onPressed: () {
               ref.invalidate(receivingAccessProvider);
               ref.read(bottlesListProvider.notifier).refresh();
+              ref.read(productsListProvider.notifier).refresh();
             },
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Stock tools',
+            onSelected: (route) => context.push(route),
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: '/inventory/catalogue',
+                child: Text('Find liquor'),
+              ),
+              if (canControls)
+                const PopupMenuItem(
+                  value: '/inventory/stock-controls',
+                  child: Text('Deliveries & QR labels'),
+                ),
+              if (ref.can('tare.measure'))
+                const PopupMenuItem(
+                  value: '/inventory/empty-bottle-weight',
+                  child: Text('Empty bottle weight'),
+                ),
+              if (ref.can('stock.move') || ref.can('venues.manage'))
+                const PopupMenuItem(
+                  value: '/inventory/stock-areas',
+                  child: Text('Stock areas'),
+                ),
+              if (ref.can('labels.manage'))
+                const PopupMenuItem(
+                  value: '/inventory/rfid-tags',
+                  child: Text('RFID tags'),
+                ),
+              if (receiving?['canManagePermissions'] == true)
+                const PopupMenuItem(
+                  value: '/inventory/receiving-permissions',
+                  child: Text('Receiving access'),
+                ),
+            ],
           ),
         ],
         bottom: TabBar(
@@ -69,86 +117,27 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
           unselectedLabelColor: AppColors.textMuted,
         ),
       ),
-      body: Column(
+      floatingActionButton: canReceive
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/inventory/receive-stock'),
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add_box_outlined),
+              label: const Text('Receive stock'),
+            )
+          : null,
+      body: TabBarView(
+        controller: _tabController,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (receiving?['canReceive'] == true &&
-                    ref.can('stock.receive'))
-                  FilledButton.icon(
-                    onPressed: () => context.push('/inventory/receive-stock'),
-                    icon: const Icon(Icons.add_box_outlined),
-                    label: const Text('Receive stock'),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: () => context.push('/inventory/catalogue'),
-                  icon: const Icon(Icons.search),
-                  label: const Text('Find liquor'),
-                ),
-                if ([
-                  'stock.receive',
-                  'deliveries.view',
-                  'deliveries.manage',
-                  'deliveries.approve',
-                  'receiving.exceptions.approve',
-                  'qr.view',
-                  'qr.issue',
-                  'qr.print',
-                ].any(ref.can))
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/inventory/stock-controls'),
-                    icon: const Icon(Icons.local_shipping_outlined),
-                    label: const Text('Deliveries & QR labels'),
-                  ),
-                if (ref.can('labels.manage'))
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/inventory/rfid-tags'),
-                    icon: const Icon(Icons.sensors),
-                    label: const Text('RFID tags'),
-                  ),
-                if (ref.can('tare.measure'))
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        context.push('/inventory/empty-bottle-weight'),
-                    icon: const Icon(Icons.scale_outlined),
-                    label: const Text('Empty-bottle weight'),
-                  ),
-                if (ref.can('stock.move') || ref.can('venues.manage'))
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/inventory/stock-areas'),
-                    icon: const Icon(Icons.location_on_outlined),
-                    label: const Text('Stock areas'),
-                  ),
-                if (receiving?['canManagePermissions'] == true)
-                  TextButton.icon(
-                    onPressed: () =>
-                        context.push('/inventory/receiving-permissions'),
-                    icon: const Icon(Icons.people_outline),
-                    label: const Text('Receiving access'),
-                  ),
-              ],
-            ),
+          _BottlesTab(
+            filter: _bottleFilter,
+            canReceive: canReceive,
+            onFilterChanged: (filter) => setState(() => _bottleFilter = filter),
           ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _BottlesTab(
-                  filter: _bottleFilter,
-                  onFilterChanged: (filter) =>
-                      setState(() => _bottleFilter = filter),
-                ),
-                _ProductsTab(
-                  filter: _productFilter,
-                  onFilterChanged: (filter) =>
-                      setState(() => _productFilter = filter),
-                ),
-              ],
-            ),
+          _ProductsTab(
+            filter: _productFilter,
+            onFilterChanged: (filter) =>
+                setState(() => _productFilter = filter),
           ),
         ],
       ),
@@ -157,9 +146,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
 }
 
 class _BottlesTab extends ConsumerWidget {
-  const _BottlesTab({required this.filter, required this.onFilterChanged});
+  const _BottlesTab({
+    required this.filter,
+    required this.canReceive,
+    required this.onFilterChanged,
+  });
 
   final _BottleFilter filter;
+  final bool canReceive;
   final ValueChanged<_BottleFilter> onFilterChanged;
 
   @override
@@ -168,7 +162,7 @@ class _BottlesTab extends ConsumerWidget {
     return async.when(
       loading: () => Center(child: PourLoadingIndicator()),
       error: (e, _) => ErrorView(
-        message: 'Failed to load bottles',
+        message: 'Could not load bottles. Check your connection and try again.',
         onRetry: () => ref.read(bottlesListProvider.notifier).refresh(),
       ),
       data: (bottles) {
@@ -192,9 +186,25 @@ class _BottlesTab extends ConsumerWidget {
                     ref.read(bottlesListProvider.notifier).refresh(),
                 child: filtered.isEmpty
                     ? Center(
-                        child: Text(
-                          'No bottles match this view',
-                          style: AppTextStyles.caption,
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'No bottles match this view',
+                                style: AppTextStyles.body,
+                              ),
+                              if (canReceive) ...[
+                                const SizedBox(height: 12),
+                                OutlinedButton(
+                                  onPressed: () =>
+                                      context.push('/inventory/receive-stock'),
+                                  child: const Text('Receive stock'),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       )
                     : ListView.builder(
@@ -227,7 +237,6 @@ class _BottlesTab extends ConsumerWidget {
       case _BottleFilter.bar:
         return bottles.where((b) => b['location'] == 'Bar').toList();
       case _BottleFilter.onCoaster:
-        // Includes table-service bottles — both are actively on a coaster.
         return bottles
             .where(
               (b) =>
@@ -250,7 +259,6 @@ class _BottleTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final id = data['id'] as String? ?? '';
     final product = data['productName'] as String? ?? 'Unknown';
-    final rfid = data['rfidTag'] as String? ?? '';
     final venue = data['venueName'] as String? ?? '';
     final coaster = data['coasterName'] as String?;
     final location = data['location'] as String? ?? 'Bar';
@@ -283,7 +291,7 @@ class _BottleTile extends ConsumerWidget {
                 fillPercent: fillPct,
                 isRetired: isRetired,
               ),
-              SizedBox(width: 14),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,9 +313,10 @@ class _BottleTile extends ConsumerWidget {
                           ),
                       ],
                     ),
-                    SizedBox(height: 4),
-                    Text('RFID: $rfid', style: AppTextStyles.caption),
-                    Text(venue, style: AppTextStyles.caption),
+                    if (venue.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(venue, style: AppTextStyles.caption),
+                    ],
                     const SizedBox(height: 6),
                     _LocationBadge(location: location, coasterName: coaster),
                   ],
@@ -329,13 +338,11 @@ class _BottleTile extends ConsumerWidget {
     String location,
     String? coasterName,
   ) {
-    // OnCoaster and TableService are hardware-driven; no manual actions.
     if (location == 'OnCoaster' || location == 'TableService') {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'This bottle is hardware-tracked. Remove it from the '
-            'coaster to move it manually.',
+            'This bottle is on a coaster. Lift it off the coaster to move it manually.',
           ),
         ),
       );
@@ -354,11 +361,13 @@ class _BottleTile extends ConsumerWidget {
                 SnackBar(content: Text(ok), backgroundColor: AppColors.success),
               );
             }
-          } catch (e) {
+          } catch (_) {
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(e.toString()),
+                const SnackBar(
+                  content: Text(
+                    'Could not move bottle. Check your connection and try again.',
+                  ),
                   backgroundColor: AppColors.error,
                 ),
               );
@@ -393,8 +402,7 @@ class _BottleTile extends ConsumerWidget {
                   leading: const Icon(Icons.sensors),
                   title: const Text('Assign to Coaster'),
                   subtitle: const Text(
-                    'Place the bottle on the coaster to '
-                    'begin tracking',
+                    'Place the bottle on the coaster to begin tracking',
                   ),
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -464,7 +472,8 @@ class _ProductsTab extends ConsumerWidget {
     return async.when(
       loading: () => Center(child: PourLoadingIndicator()),
       error: (e, _) => ErrorView(
-        message: 'Failed to load products',
+        message:
+            'Could not load products. Check your connection and try again.',
         onRetry: () => ref.read(productsListProvider.notifier).refresh(),
       ),
       data: (products) {
@@ -486,14 +495,23 @@ class _ProductsTab extends ConsumerWidget {
                     ref.read(productsListProvider.notifier).refresh(),
                 child: filtered.isEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'No products in this view',
-                              style: AppTextStyles.caption,
-                            ),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'No products in this view',
+                                style: AppTextStyles.body,
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton(
+                                onPressed: () =>
+                                    context.push('/inventory/catalogue'),
+                                child: const Text('Find liquor'),
+                              ),
+                            ],
+                          ),
                         ),
                       )
                     : ListView.builder(
@@ -540,7 +558,6 @@ class _ProductTile extends StatelessWidget {
     final id = data['id'] as String? ?? '';
     final name = data['name'] as String? ?? 'Unknown';
     final category = data['category'] as String? ?? '';
-    final barcode = data['barcode'] as String?;
     final bottleVolume = (data['bottleVolumeMl'] as num?)?.toDouble() ?? 0;
     final standardPourMl = (data['standardPourMl'] as num?)?.toDouble() ?? 0;
     final price = (data['sellingPricePerShot'] as num?)?.toDouble() ?? 0;
@@ -569,7 +586,7 @@ class _ProductTile extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -583,17 +600,11 @@ class _ProductTile extends StatelessWidget {
                         ),
                       ],
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
-                      '$category · ${bottleVolume.toStringAsFixed(0)} ml bottle',
+                      '$category · ${bottleVolume.toStringAsFixed(0)} ml · ${standardPourMl.toStringAsFixed(0)} ml shot',
                       style: AppTextStyles.caption,
                     ),
-                    Text(
-                      '${standardPourMl.toStringAsFixed(0)} ml shot',
-                      style: AppTextStyles.caption,
-                    ),
-                    if (barcode != null)
-                      Text('Barcode: $barcode', style: AppTextStyles.caption),
                   ],
                 ),
               ),
@@ -643,7 +654,8 @@ class _FilterBar<T> extends StatelessWidget {
               selected: selected,
               onSelected: (_) => onChanged(option.$1),
               selectedColor: AppColors.primaryLight,
-              labelStyle: TextStyle(
+              labelStyle: AppTextStyles.body.copyWith(
+                fontSize: 13,
                 color: selected ? AppColors.primaryDark : AppColors.textMuted,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),

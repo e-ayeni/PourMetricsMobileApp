@@ -66,7 +66,7 @@ void main() {
     await tester.tap(find.text('Scan empty bottle QR'));
     await tester.pump();
     expect(selected, 'bottle');
-    expect(find.text('Accept tare'), findsNothing);
+    expect(find.text('Save empty bottle weight'), findsNothing);
     // BLE observations span real time; pump() alone does not advance DateTime.now.
     await tester.runAsync(() async {
       for (var n = 0; n < 4; n++) {
@@ -75,7 +75,7 @@ void main() {
       }
     });
     await tester.pump();
-    expect(find.text('Stable tare ready'), findsOneWidget);
+    expect(find.text('Ready to save'), findsOneWidget);
     expect(haptics, 1);
     await tester.ensureVisible(find.byKey(const ValueKey('tare-accessories')));
     await tester.tap(find.byKey(const ValueKey('tare-accessories')));
@@ -85,15 +85,15 @@ void main() {
     await tester.ensureVisible(find.byType(CheckboxListTile));
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pump();
-    await tester.ensureVisible(find.text('Accept tare'));
-    await tester.tap(find.text('Accept tare'));
+    await tester.ensureVisible(find.text('Save empty bottle weight'));
+    await tester.tap(find.text('Save empty bottle weight'));
     await tester.pumpAndSettle();
     expect(repo.commands.length, 1);
     final encoded = jsonEncode(repo.commands.single);
     expect(repo.commands.single['source'], 'Bluetooth');
     expect(repo.commands.single['identificationMethod'], 'QrScan');
-    expect(find.text('Retry tare acceptance'), findsOneWidget);
-    await tester.tap(find.text('Retry tare acceptance'));
+    expect(find.text('Retry saving weight'), findsOneWidget);
+    await tester.tap(find.text('Retry saving weight'));
     await tester.pumpAndSettle();
     expect(repo.commands.length, 2);
     expect(jsonEncode(repo.commands.last), encoded);
@@ -131,10 +131,11 @@ void main() {
         ))))));
     await tester.pumpAndSettle();
     expect(find.text('Scan empty bottle QR'), findsOneWidget);
-    expect(find.text('Measured empty-bottle weight (g)'), findsNothing);
-    expect(find.text('Accept tare'), findsNothing);
-    await tester.ensureVisible(find.text('Enter tare manually instead'));
-    await tester.tap(find.text('Enter tare manually instead'));
+    expect(find.text('Empty bottle weight (g)'), findsNothing);
+    expect(find.text('Save empty bottle weight'), findsNothing);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter weight manually'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('tare-accessories')));
     await tester.pumpAndSettle();
@@ -144,17 +145,17 @@ void main() {
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
     await tester.enterText(
-        find.widgetWithText(TextField, 'Measured empty-bottle weight (g)'),
+        find.widgetWithText(TextField, 'Empty bottle weight (g)'),
         '420');
-    await tester.ensureVisible(find.text('Accept tare'));
-    await tester.tap(find.text('Accept tare'));
+    await tester.ensureVisible(find.text('Save empty bottle weight'));
+    await tester.tap(find.text('Save empty bottle weight'));
     await tester.pumpAndSettle();
     expect(repo.commands, isEmpty);
     await tester.enterText(
         find.widgetWithText(TextField, 'Reason for manual entry'),
         'Bluetooth unavailable');
-    await tester.ensureVisible(find.text('Accept tare'));
-    await tester.tap(find.text('Accept tare'));
+    await tester.ensureVisible(find.text('Save empty bottle weight'));
+    await tester.tap(find.text('Save empty bottle weight'));
     await tester.pumpAndSettle();
     expect(repo.commands.single['source'], 'Manual');
     expect(repo.commands.single['manualWeightG'], 420);

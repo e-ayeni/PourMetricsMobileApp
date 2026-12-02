@@ -281,7 +281,7 @@ void main() {
       await tester.tap(find.text('Accept & Next'));
       await tester.pumpAndSettle();
       expect(repo.commands, ['sessions/session-1/accept']);
-      expect(find.text('Accepted — remove the bottle'), findsOneWidget);
+      expect(find.text('Remove bottle'), findsOneWidget);
       expect(find.text('Accept & Next'), findsNothing);
       final finalise = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Review & finalise count'),

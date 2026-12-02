@@ -281,8 +281,8 @@ void main() {
         find.textContaining('You do not have receiving permission'),
         findsOneWidget,
       );
-      expect(find.text('Scan manufacturer barcode'), findsNothing);
-      expect(find.text('Review and confirm receipt'), findsNothing);
+      expect(find.text('Scan bottle barcode'), findsNothing);
+      expect(find.text('Confirm receipt'), findsNothing);
     },
   );
   testWidgets(
@@ -305,7 +305,7 @@ void main() {
         find.widgetWithText(TextField, 'Delivery / invoice reference'),
         'INV-42',
       );
-      await tester.tap(find.text('Scan manufacturer barcode'));
+      await tester.tap(find.text('Scan bottle barcode'));
       await tester.pumpAndSettle();
       expect(find.text('Confirm product and bottle size'), findsOneWidget);
       await tester.tap(find.text('Whisky'));
@@ -313,13 +313,17 @@ void main() {
       await tester.tap(find.text('Use this product'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Scan QR sticker for this bottle'),
+        find.text('Scan bottle QR'),
         180,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Scan QR sticker for this bottle'));
+      await tester.ensureVisible(find.text('Scan bottle QR'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Scan QR sticker for this bottle'));
+      await tester.tap(find.text('Scan bottle QR'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Scan bottle QR'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scan bottle QR'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('This sticker is already in this receipt'),
@@ -329,13 +333,13 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Review and confirm receipt'),
+        find.text('Confirm receipt'),
         180,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Review and confirm receipt'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Confirm receipt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm receipt').last);
       await tester.pumpAndSettle();
       expect(find.text('Stock received'), findsOneWidget);
       expect(repo.commands, hasLength(1));
@@ -371,7 +375,7 @@ void main() {
       await tester.pumpWidget(app(repo, const ReceiveStockScreen()));
       await tester.pumpAndSettle();
       expect(find.text('Retry receipt confirmation'), findsOneWidget);
-      expect(find.text('Scan manufacturer barcode'), findsNothing);
+      expect(find.text('Scan bottle barcode'), findsNothing);
       await tester.tap(find.text('Retry receipt confirmation'));
       await tester.pumpAndSettle();
       expect(find.text('Stock received'), findsOneWidget);
@@ -383,9 +387,9 @@ void main() {
     (tester) async {
       await tester.pumpWidget(app(ReceivingFake(), const ReceiveStockScreen()));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.text('Barcode missing or unreadable? Select product'),
-      );
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select product manually'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Whisky'));
       await tester.pump();

@@ -81,6 +81,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Register tags'));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'Supplier / batch reference'),
         'SUPPLIER-10',
@@ -90,13 +92,15 @@ void main() {
         '04:AA:00:11',
       );
       await tester.pump();
-      await tester.tap(find.text('Register actual IDs'));
+      await tester.tap(find.text('Register tag IDs'));
       await tester.pumpAndSettle();
       expect(adapter.registration, {
         'venueId': 'venue',
         'batchReference': 'SUPPLIER-10',
         'uids': ['04:AA:00:11'],
       });
+      await tester.tap(find.text('Link bottle'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Unused RFID ID'));
       await tester.tap(find.text('Unused RFID ID'));
       await tester.pumpAndSettle();
@@ -107,8 +111,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Whisky · PM-QR').last);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Link physical RFID'));
-      await tester.tap(find.text('Link physical RFID'));
+      await tester.ensureVisible(find.text('Link RFID tag'));
+      await tester.tap(find.text('Link RFID tag'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Confirm link'));
       await tester.pumpAndSettle();

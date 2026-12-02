@@ -28,11 +28,16 @@ class TestScale extends LefuScaleController {
       ) {
     connectedDevice = const ScaleDevice('SCALE-1', 'CK809BLE');
   }
-  void emit(double grams, DateTime at, {bool overload = false}) {
+  void emit(
+    double grams,
+    DateTime at, {
+    bool overload = false,
+    bool completed = false,
+  }) {
     final reading = ScaleReading(
       grams: grams,
       receivedAt: at,
-      completed: false,
+      completed: completed,
       overloaded: overload,
     );
     lastReading = reading;

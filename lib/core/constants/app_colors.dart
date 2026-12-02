@@ -18,22 +18,22 @@ class AppColors {
   static const Color midnight = Color(0xFF0F0A05);
 
   // Borders
-  static const Color border = Color(0xFFEEEEEE);
-  static const Color borderInput = Color(0xFFE0E0E0);
+  static const Color border = Color(0xFFE7DFD5);
+  static const Color borderInput = Color(0xFFD5C9B8);
 
-  // Text
+  // Text (WCAG AA compliant on white, scaffold, and surfaceMuted)
   static const Color textPrimary = Color(0xFF1A1208);
-  static const Color textMuted = Colors.grey;
-  static const Color textLabel = Color(0xFF757575);
+  static const Color textMuted = Color(0xFF5C5349);
+  static const Color textLabel = Color(0xFF574E44);
 
-  // Semantic
-  static const Color success = Color(0xFF16A34A);
-  static const Color error = Color(0xFFDC2626);
-  static const Color warning = Colors.orange;
-  static const Color info = Color(0xFF2563EB);
+  // Semantic (WCAG AA compliant for text on white and tinted surfaces)
+  static const Color success = Color(0xFF15803D);
+  static const Color error = Color(0xFFB91C1C);
+  static const Color warning = Color(0xFFB45309);
+  static const Color info = Color(0xFF1D4ED8);
 
   // Nav / app bar
   static const Color navBackground = Colors.white;
   static const Color navSelected = primaryDark;
-  static const Color navUnselected = Colors.grey;
+  static const Color navUnselected = Color(0xFF5C5349);
 }

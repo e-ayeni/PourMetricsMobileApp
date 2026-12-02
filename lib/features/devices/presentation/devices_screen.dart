@@ -1,5 +1,3 @@
-import '../../auth/providers/permissions_provider.dart';
-import '../../stocktaking/data/stocktake_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,8 +5,17 @@ import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/error_view.dart';
-import '../providers/devices_provider.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
+import '../../../core/widgets/ux_helpers.dart';
+import '../../auth/providers/permissions_provider.dart';
+import '../../stocktaking/data/stocktake_repository.dart';
+import '../providers/devices_provider.dart';
+
+const _devicesHelpPoints = [
+  'Bluetooth scales are used for opening and closing shift counts and weighing empty bottles.',
+  'PourMetrics coasters stay under bottles on the bar for continuous pour monitoring.',
+  'Tap the menu on any device to view firmware details, switch a coaster to a station, or start measuring a product.',
+];
 
 class DevicesScreen extends ConsumerWidget {
   const DevicesScreen({super.key});
@@ -22,7 +29,12 @@ class DevicesScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Devices'),
         actions: [
+          const HelpIconButton(
+            title: 'Devices help',
+            points: _devicesHelpPoints,
+          ),
           IconButton(
+            tooltip: 'Refresh devices',
             icon: const Icon(Icons.refresh),
             onPressed: () {
               ref.invalidate(staffAccessProvider);
@@ -31,86 +43,81 @@ class DevicesScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      floatingActionButton: canManage
+          ? FloatingActionButton.extended(
+              onPressed: () => _addDevice(context),
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: const Text('Add device'),
+            )
+          : null,
+      body: async.when(
+        loading: () => Center(child: PourLoadingIndicator()),
+        error: (e, _) => ErrorView(
+          message:
+              'Could not load devices. Check your connection and try again.',
+          onRetry: () => ref.invalidate(devicesListProvider),
+        ),
+        data: (devices) {
+          final list = devices.cast<Map<String, dynamic>>();
+          final online = list.where(_isOnline).length;
+          final offline = list.length - online;
+          return RefreshIndicator(
+            onRefresh: () async => ref.invalidate(devicesListProvider),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
               children: [
-                Text('Scales & coasters', style: AppTextStyles.title),
-                const SizedBox(height: 8),
-                const Text(
-                  'Add a scale for opening and closing stock counts, or a coaster for continuous monitoring.',
+                if (!canManage)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: NoticeBanner(
+                      message:
+                          'Adding a scale or coaster requires Manage devices permission. You can still use scales assigned to your counts.',
+                    ),
+                  ),
+                _DeviceOverview(
+                  total: list.length,
+                  online: online,
+                  offline: offline,
                 ),
+                const SizedBox(height: 20),
+                Text('Your devices', style: AppTextStyles.title),
                 const SizedBox(height: 12),
-                if (canManage)
-                  FilledButton.icon(
-                    onPressed: () => _addDevice(context),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add device'),
+                if (list.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'No devices added yet.',
+                            style: AppTextStyles.body,
+                          ),
+                          if (canManage) ...[
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: () => _addDevice(context),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Connect a scale or coaster'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   )
                 else
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text(
-                        'Adding a scale or coaster requires Manage devices permission. Ask your business administrator. You can still use scales assigned to your counts.',
-                      ),
+                  ...list.map(
+                    (device) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _DeviceCard(data: device),
                     ),
                   ),
               ],
             ),
-          ),
-          Expanded(
-            child: async.when(
-              loading: () => Center(child: PourLoadingIndicator()),
-              error: (e, _) => ErrorView(
-                message: 'Failed to load devices',
-                onRetry: () => ref.invalidate(devicesListProvider),
-              ),
-              data: (devices) {
-                final list = devices.cast<Map<String, dynamic>>();
-                final online = list.where(_isOnline).length;
-                final offline = list.length - online;
-                return RefreshIndicator(
-                  onRefresh: () async => ref.invalidate(devicesListProvider),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-                    children: [
-                      const SizedBox(height: 16),
-                      _DeviceOverview(
-                        total: list.length,
-                        online: online,
-                        offline: offline,
-                      ),
-                      SizedBox(height: 20),
-                      Text('Your devices', style: AppTextStyles.title),
-                      SizedBox(height: 12),
-                      if (list.isEmpty)
-                        Padding(
-                          padding: EdgeInsets.only(top: 80),
-                          child: Center(
-                            child: Text(
-                              'No devices registered. Add a Bluetooth scale for shift counts or a PourMetrics coaster for continuous monitoring.',
-                              style: AppTextStyles.caption,
-                            ),
-                          ),
-                        )
-                      else
-                        ...list.map(
-                          (device) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _DeviceCard(data: device),
-                          ),
-                        ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -118,15 +125,16 @@ class DevicesScreen extends ConsumerWidget {
   Future<void> _addDevice(BuildContext context) async {
     final route = await showModalBottomSheet<String>(
       context: context,
+      showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.only(bottom: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Text(
                   'Add device',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -136,7 +144,7 @@ class DevicesScreen extends ConsumerWidget {
                 leading: const Icon(Icons.scale_outlined),
                 title: const Text('Bluetooth scale'),
                 subtitle: const Text(
-                  'Connect a LeFu scale for opening and closing stock counts.',
+                  'Connect a Bluetooth scale for shift bottle counts.',
                 ),
                 onTap: () =>
                     Navigator.pop(sheetContext, '/devices/bluetooth-scale'),
@@ -145,7 +153,7 @@ class DevicesScreen extends ConsumerWidget {
                 leading: const Icon(Icons.sensors),
                 title: const Text('PourMetrics coaster'),
                 subtitle: const Text(
-                  'Scan the coaster QR, then connect it to Wi-Fi for continuous monitoring.',
+                  'Scan the coaster QR, then connect it to Wi-Fi.',
                 ),
                 onTap: () => Navigator.pop(sheetContext, '/devices/claim'),
               ),
@@ -225,7 +233,8 @@ class _MetricTile extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -238,7 +247,7 @@ class _MetricTile extends StatelessWidget {
               color: color,
             ),
           ),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(label, style: AppTextStyles.caption),
         ],
       ),
@@ -278,170 +287,199 @@ class _DeviceCard extends ConsumerWidget {
         ? AppColors.warning
         : AppColors.error;
     final lastSeenLabel = _relativeTime(data['lastSeenAt'] as String?);
+    final pillColor = bluetooth
+        ? AppColors.info
+        : online
+        ? AppColors.success
+        : AppColors.error;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Type: ${data['kind'] ?? 'Coaster'}'),
-          if (ref.can('devices.manage') && data['bluetoothIdentifier'] == null)
-            TextButton.icon(
-              icon: const Icon(Icons.settings_input_component),
-              label: Text(
-                'Use as ${data['kind'] == 'Station' ? 'Coaster' : 'Station'}',
-              ),
-              onPressed: () async {
-                try {
-                  await ref
-                      .read(stocktakeRepositoryProvider)
-                      .deviceKind(
-                        id,
-                        data['kind'] == 'Station' ? 'Coaster' : 'Station',
-                      );
-                  ref.invalidate(devicesListProvider);
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text(stocktakeError(e))));
-                  }
-                }
-              },
-            ),
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: online
-                    ? AppColors.primaryLight
-                    : AppColors.surfaceMuted,
-                child: Icon(
-                  online ? Icons.sensors : Icons.sensors_off,
-                  color: online ? AppColors.primaryDark : AppColors.textMuted,
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: bluetooth || online
+                      ? AppColors.primaryLight
+                      : AppColors.surfaceMuted,
+                  child: Icon(
+                    bluetooth
+                        ? Icons.scale_outlined
+                        : online
+                        ? Icons.sensors
+                        : Icons.sensors_off,
+                    color: bluetooth || online
+                        ? AppColors.primaryDark
+                        : AppColors.textMuted,
+                  ),
                 ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name, style: AppTextStyles.title),
-                    Text(
-                      [
-                        if (location != null && location.isNotEmpty) location,
-                        if (venueName != null && venueName.isNotEmpty)
-                          venueName,
-                      ].join(' · '),
-                      style: AppTextStyles.caption,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: AppTextStyles.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if ((location != null &&
+                              location.isNotEmpty &&
+                              location != name) ||
+                          (venueName != null && venueName.isNotEmpty))
+                        Text(
+                          [
+                            if (location != null &&
+                                location.isNotEmpty &&
+                                location != name)
+                              location,
+                            if (venueName != null && venueName.isNotEmpty)
+                              venueName,
+                          ].join(' · '),
+                          style: AppTextStyles.caption,
+                        ),
+                      const SizedBox(height: 6),
+                      _StatusPill(
+                        label: bluetooth
+                            ? 'Bluetooth scale'
+                            : online
+                            ? 'Online'
+                            : 'Offline',
+                        color: pillColor,
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Device actions',
+                  onSelected: (action) async {
+                    if (action == 'measure') {
+                      context.push(
+                        Uri(
+                          path: '/inventory/add-product',
+                          queryParameters: {
+                            'mode': 'guided',
+                            'deviceId': id,
+                            'deviceName': name,
+                            if (venueId != null) 'venueId': venueId,
+                            if (venueName != null) 'venueName': venueName,
+                          },
+                        ).toString(),
+                      );
+                    } else if (action == 'receive') {
+                      context.push('/inventory/receive-stock');
+                    } else if (action == 'toggle_kind') {
+                      try {
+                        await ref
+                            .read(stocktakeRepositoryProvider)
+                            .deviceKind(
+                              id,
+                              data['kind'] == 'Station' ? 'Coaster' : 'Station',
+                            );
+                        ref.invalidate(devicesListProvider);
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(stocktakeError(e))),
+                          );
+                        }
+                      }
+                    } else if (action == 'troubleshoot') {
+                      showHelpSheet(
+                        context,
+                        title: 'Coaster offline',
+                        points: const [
+                          'Check that the coaster has power and its LED turns on.',
+                          'Confirm your venue Wi-Fi is online and in range.',
+                          'If your Wi-Fi password changed, hold the BOOT button for 3 seconds while powering on to reconnect.',
+                        ],
+                      );
+                    } else if (action == 'details') {
+                      showDetailsDialog(
+                        context,
+                        title: name,
+                        details: [
+                          ('Type', '${data['kind'] ?? 'Coaster'}'),
+                          ('Firmware', firmware),
+                          (bluetooth ? 'Bluetooth ID' : 'MAC address', mac),
+                        ],
+                      );
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'measure',
+                      child: Text('Measure product'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'receive',
+                      child: Text('Receive stock'),
+                    ),
+                    if (ref.can('devices.manage') && !bluetooth)
+                      PopupMenuItem(
+                        value: 'toggle_kind',
+                        child: Text(
+                          'Use as ${data['kind'] == 'Station' ? 'Coaster' : 'Station'}',
+                        ),
+                      ),
+                    if (!online && !bluetooth)
+                      const PopupMenuItem(
+                        value: 'troubleshoot',
+                        child: Text('Troubleshoot'),
+                      ),
+                    const PopupMenuItem(
+                      value: 'details',
+                      child: Text('Device details'),
                     ),
                   ],
                 ),
-              ),
-              _StatusPill(
-                label: bluetooth
-                    ? 'Bluetooth scale'
-                    : online
-                    ? 'Online'
-                    : 'Offline',
-                color: online ? AppColors.success : AppColors.error,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _InfoTile(
-                  label: 'Battery',
-                  value: '${(batteryPct * 100).toStringAsFixed(0)}%',
-                  color: batteryColor,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _InfoTile(
-                  label: 'Last seen',
-                  value: lastSeenLabel,
-                  color: online ? AppColors.success : AppColors.textMuted,
-                ),
-              ),
-            ],
-          ),
-          if (currentBottleName != null) ...[
-            const SizedBox(height: 12),
-            _ContextCard(
-              icon: Icons.local_drink_outlined,
-              title: 'Current bottle',
-              subtitle: currentBottleName,
+              ],
             ),
-          ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ElevatedButton.icon(
-                onPressed: () => context.push(
-                  Uri(
-                    path: '/inventory/add-product',
-                    queryParameters: {
-                      'mode': 'guided',
-                      'deviceId': id,
-                      'deviceName': name,
-                      if (venueId != null) 'venueId': venueId,
-                      if (venueName != null) 'venueName': venueName,
-                    },
-                  ).toString(),
-                ),
-                icon: const Icon(Icons.scale_outlined),
-                label: const Text('Measure product'),
+            if (!bluetooth) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _InfoTile(
+                      label: 'Battery',
+                      value: '${(batteryPct * 100).toStringAsFixed(0)}%',
+                      color: batteryColor,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _InfoTile(
+                      label: 'Last seen',
+                      value: lastSeenLabel,
+                      color: online ? AppColors.success : AppColors.textMuted,
+                    ),
+                  ),
+                ],
               ),
-              OutlinedButton.icon(
-                onPressed: () => context.push(
-                  Uri(
-                    path: '/inventory/register-bottle',
-                    queryParameters: {
-                      'deviceId': id,
-                      'deviceName': name,
-                      if (venueId != null) 'venueId': venueId,
-                      if (venueName != null) 'venueName': venueName,
-                    },
-                  ).toString(),
-                ),
-                icon: const Icon(Icons.nfc_rounded),
-                label: const Text('Register bottle'),
-              ),
-              if (currentBottle?['id'] != null)
-                TextButton.icon(
-                  onPressed: () =>
-                      context.push('/inventory/bottle/${currentBottle!['id']}'),
-                  icon: const Icon(Icons.visibility_outlined),
-                  label: const Text('View bottle'),
-                ),
-              if (!online && !bluetooth)
-                TextButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Check power, Wi-Fi, and device placement for this coaster.',
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.build_circle_outlined),
-                  label: const Text('Troubleshoot'),
-                ),
             ],
-          ),
-          SizedBox(height: 12),
-          Text('Firmware $firmware · $mac', style: AppTextStyles.caption),
-        ],
+            if (currentBottleName != null) ...[
+              const SizedBox(height: 12),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: currentBottle?['id'] == null
+                    ? null
+                    : () => context.push(
+                        '/inventory/bottle/${currentBottle!['id']}',
+                      ),
+                child: _ContextCard(
+                  icon: Icons.local_drink_outlined,
+                  title: 'Current bottle',
+                  subtitle: currentBottleName,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -493,13 +531,13 @@ class _InfoTile extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: AppTextStyles.caption),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
             value,
             style: AppTextStyles.body.copyWith(
@@ -530,12 +568,12 @@ class _ContextCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
           Icon(icon, color: AppColors.primaryDark),
-          SizedBox(width: 10),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -550,6 +588,7 @@ class _ContextCard extends StatelessWidget {
               ],
             ),
           ),
+          const Icon(Icons.chevron_right, color: AppColors.primaryDark),
         ],
       ),
     );

@@ -1,11 +1,20 @@
-import '../auth/providers/permissions_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../stocktaking/providers/monitoring_provider.dart';
-import '../stocktaking/data/stocktake_repository.dart';
+import '../../core/widgets/error_view.dart';
+import '../../core/widgets/ux_helpers.dart';
+import '../auth/providers/permissions_provider.dart';
 import '../devices/providers/devices_provider.dart';
+import '../stocktaking/data/stocktake_repository.dart';
+import '../stocktaking/providers/monitoring_provider.dart';
 import 'lefu_scale_controller.dart';
 import 'scale_connection_controls.dart';
+
+const _scaleHelpPoints = [
+  'Turn on Bluetooth and wake the scale so its display is lit.',
+  'Keep the phone close to the scale and close other apps connected to it.',
+  'Set the scale to grams (g) and zero the empty scale using its physical button before weighing.',
+  'Once connected, name the scale so staff know which bar area it belongs to.',
+];
 
 class BluetoothScaleScreen extends ConsumerStatefulWidget {
   const BluetoothScaleScreen({super.key});
@@ -17,6 +26,7 @@ class _BluetoothScaleState extends ConsumerState<BluetoothScaleScreen> {
   final _name = TextEditingController(text: 'Bottle count scale');
   String? _venue, _error;
   bool _saving = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -26,10 +36,13 @@ class _BluetoothScaleState extends ConsumerState<BluetoothScaleScreen> {
   Future<void> _save() async {
     if (!ref.readCan('devices.manage')) return;
     final scale = ref.read(lefuScaleProvider);
-    if (_saving ||
-        !scale.connected ||
-        _venue == null ||
-        _name.text.trim().isEmpty) {
+    if (_saving || !scale.connected) return;
+    if (_venue == null) {
+      setState(() => _error = 'Select a venue before saving this scale.');
+      return;
+    }
+    if (_name.text.trim().isEmpty) {
+      setState(() => _error = 'Enter a scale name so staff can identify it.');
       return;
     }
     setState(() {
@@ -55,83 +68,88 @@ class _BluetoothScaleState extends ConsumerState<BluetoothScaleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.can('devices.manage'))
+    if (!ref.can('devices.manage')) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Add scale')),
-        body: const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'You need Manage devices permission to add or assign a scale. Ask your business administrator.',
-            ),
+        appBar: AppBar(title: const Text('Connect scale')),
+        body: const Padding(
+          padding: EdgeInsets.all(20),
+          child: NoticeBanner(
+            message:
+                'You need Manage devices permission to add a scale. Ask your business administrator.',
           ),
         ),
       );
+    }
     final accessState = ref.watch(monitoringAccessProvider);
     if (accessState.isLoading || accessState.hasError) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Add Bluetooth scale')),
-        body: Center(
-          child: accessState.isLoading
-              ? const CircularProgressIndicator()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Could not load venue access. Check your connection.',
-                    ),
-                    TextButton(
-                      onPressed: () => ref.invalidate(monitoringAccessProvider),
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
-        ),
+        appBar: AppBar(title: const Text('Connect scale')),
+        body: accessState.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : ErrorView(
+                message:
+                    'Could not load your venues. Check your connection and try again.',
+                onRetry: () => ref.invalidate(monitoringAccessProvider),
+              ),
       );
     }
     final access = accessState.valueOrNull;
     final scale = ref.watch(lefuScaleProvider);
     _venue ??= access?.venueId;
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Bluetooth scale')),
+      appBar: AppBar(
+        title: const Text('Connect scale'),
+        actions: const [
+          HelpIconButton(title: 'Scale help', points: _scaleHelpPoints),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'For opening and closing stock counts. Turn on Bluetooth, wake the scale so its display is lit, and keep it close to your phone. Close any other app connected to the scale.',
-          ),
-          const SizedBox(height: 16),
-          const ScaleConnectionControls(),
-          const SizedBox(height: 16),
-          if (access != null && access.venues.isNotEmpty)
-            DropdownButtonFormField<String>(
-              initialValue: _venue,
-              decoration: const InputDecoration(labelText: 'Venue'),
-              items: access.venues
-                  .map(
-                    (v) => DropdownMenuItem(
-                      value: v['id'] as String,
-                      child: Text(v['name'] as String),
-                    ),
-                  )
-                  .toList(),
-              onChanged: _saving
-                  ? null
-                  : (v) {
-                      setState(() => _venue = v);
-                      ref.read(selectedVenueProvider.notifier).state = v;
-                    },
+          if (!scale.connected) ...[
+            Text(
+              'Wake the scale, then tap Find Bluetooth scale.',
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
-          TextField(
-            controller: _name,
-            maxLength: 200,
-            decoration: const InputDecoration(labelText: 'Station name'),
-          ),
-          if (_error != null) Text(_error!),
-          FilledButton(
-            onPressed: _saving || !scale.connected ? null : _save,
-            child: Text(_saving ? 'Saving…' : 'Use for bottle counts'),
-          ),
+            const SizedBox(height: 16),
+          ],
+          const ScaleConnectionControls(),
+          if (scale.connected) ...[
+            const SizedBox(height: 20),
+            if (access != null && access.venues.length > 1) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _venue,
+                decoration: const InputDecoration(labelText: 'Venue'),
+                items: access.venues
+                    .map(
+                      (v) => DropdownMenuItem(
+                        value: v['id'] as String,
+                        child: Text(v['name'] as String),
+                      ),
+                    )
+                    .toList(),
+                onChanged: _saving
+                    ? null
+                    : (v) {
+                        setState(() => _venue = v);
+                        ref.read(selectedVenueProvider.notifier).state = v;
+                      },
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: _name,
+              maxLength: 200,
+              decoration: const InputDecoration(labelText: 'Scale name'),
+              onChanged: (_) => setState(() {}),
+            ),
+            if (_error != null) InlineErrorBanner(message: _error!),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: _saving || _name.text.trim().isEmpty ? null : _save,
+              child: Text(_saving ? 'Saving…' : 'Use for bottle counts'),
+            ),
+          ],
         ],
       ),
     );

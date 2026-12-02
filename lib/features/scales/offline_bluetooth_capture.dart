@@ -1,3 +1,4 @@
+import 'scale_observation_rules.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../stocktaking/data/stocktake_repository.dart';
@@ -25,38 +26,57 @@ class OfflineBluetoothCapture extends ChangeNotifier {
   final OfflineCountSync sync;
   late StreamSubscription<ScaleReading> _subscription;
   final List<Map<String, dynamic>> _window = [];
-  Map<String, dynamic>? _bottle, _before, _acceptedPayload;
+  Map<String, dynamic>? _bottle, _before, _acceptedPayload, _locked;
+  bool _nativeStabilitySeen = false;
   String? placementId;
   String method = 'QrScan';
-  DateTime? _identifiedAt;
+  DateTime? _identifiedAt, _lockedAt;
   bool busy = false, paused = false, _disposed = false;
   String? error;
   String get sessionId => context['sessionId'] as String;
   String get identifier => context['bluetoothIdentifier'] as String;
   DateTime get now => _clock().toUtc().add(
-        Duration(
-            milliseconds: (context['_clockOffsetMs'] as num?)?.toInt() ?? 0),
-      );
+    Duration(milliseconds: (context['_clockOffsetMs'] as num?)?.toInt() ?? 0),
+  );
   bool get matchesScale =>
       scale.connected &&
       scale.connectedDevice?.id.toUpperCase() == identifier.toUpperCase();
   bool get awaitingRemoval => _acceptedPayload != null;
   bool get hasPlacement => placementId != null;
   String? get productName => _bottle?['productName'] as String?;
-  double? get grams => _window.isEmpty
+  double? get grams => _locked != null
+      ? (_locked!['weightG'] as num).toDouble()
+      : _window.isEmpty
       ? null
       : _window
-              .map((s) => (s['weightG'] as num).toDouble())
-              .reduce((a, b) => a + b) /
-          _window.length;
+                .map((s) => (s['weightG'] as num).toDouble())
+                .reduce((a, b) => a + b) /
+            _window.length;
   bool get stable {
+    if (_locked != null) return true;
+    if (_nativeStabilitySeen) return false;
     if (_window.length != 4) return false;
     final first = DateTime.parse(_window.first['measuredAt'] as String),
-        last = DateTime.parse(_window.last['measuredAt'] as String);
+        last = DateTime.parse(
+          (_locked ?? _window.last)['measuredAt'] as String,
+        );
     final span = last.difference(first).inMilliseconds;
     final weights =
         _window.map((s) => (s['weightG'] as num).toDouble()).toList()..sort();
-    return span >= 1000 && span <= 5000 && weights.last - weights.first <= 1.5;
+    if (scale.lastReading != null) weights.add(scale.lastReading!.grams);
+    weights.sort();
+    final gaps = <int>[
+      for (var i = 1; i < _window.length; i++)
+        DateTime.parse(_window[i]['measuredAt'] as String)
+            .difference(DateTime.parse(_window[i - 1]['measuredAt'] as String))
+            .inMilliseconds,
+    ];
+    return span >= 1000 &&
+        span <= bluetoothStableWindowMs &&
+        gaps.every(
+          (gap) => gap >= 400 && gap <= bluetoothMaxObservationGapMs,
+        ) &&
+        weights.last - weights.first <= 1.5;
   }
 
   double? get quantity {
@@ -84,6 +104,9 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       !paused &&
       matchesScale &&
       stable &&
+      (_locked == null ||
+          (scale.lastReading?.completed == true &&
+              scale.lastReading!.receivedAt == _lockedAt)) &&
       quantity != null &&
       scale.lastReading != null &&
       _fresh(scale.lastReading!) &&
@@ -94,25 +117,54 @@ class OfflineBluetoothCapture extends ChangeNotifier {
               .inMilliseconds <
           3000 &&
       now.isBefore(DateTime.parse(context['expiresAt'] as String));
+  String get guidance {
+    if (awaitingRemoval) return 'Remove bottle';
+    if (busy) return 'Saving reading…';
+    if (paused) return 'Count paused while another action finishes.';
+    if (!matchesScale) return 'Reconnect the scale assigned to this count.';
+    if (!now.isBefore(DateTime.parse(context['expiresAt'] as String))) {
+      return 'Count preparation expired. Reconnect and refresh the count.';
+    }
+    final latest = scale.lastReading;
+    if (latest == null || !_fresh(latest))
+      return 'Waiting for a fresh scale reading. Wake the scale if needed.';
+    if (latest.overloaded) return 'Scale overloaded. Remove the item.';
+    if (!hasPlacement) return 'Remove everything from scale, then scan bottle QR.';
+    if (_window.isEmpty && _locked == null) return 'Place bottle';
+    if (quantity == null) {
+      final tare = (_bottle!['tareG'] as num).toDouble();
+      if (grams! < tare - 2 * (_bottle!['density'] as num).toDouble()) {
+        return 'Reading is below the saved empty-bottle weight (${tare.toStringAsFixed(1)} g). Check the bottle and calibration.';
+      }
+      return 'Reading is outside this bottle’s calibrated range. Check the bottle and calibration.';
+    }
+    if (canAccept) return 'Ready to accept';
+    if (_nativeStabilitySeen || _window.length < 4 || !stable)
+      return 'Hold bottle still';
+    return 'Waiting for a fresh scale reading.';
+  }
+
   Map<String, dynamic> _sample(ScaleReading reading, bool empty) => {
-        'placementId': placementId,
-        'eventId': newStocktakeId(),
-        'tag': empty ? null : _bottle!['tag'],
-        'weightG': reading.grams.abs(),
-        'measuredAt': reading.receivedAt
-            .toUtc()
-            .add(
-              Duration(
-                milliseconds: (context['_clockOffsetMs'] as num?)?.toInt() ?? 0,
-              ),
-            )
-            .toIso8601String(),
-        'removed': empty,
-      };
+    'placementId': placementId,
+    'eventId': newStocktakeId(),
+    'tag': empty ? null : _bottle!['tag'],
+    'weightG': reading.grams.abs(),
+    'measuredAt': reading.receivedAt
+        .toUtc()
+        .add(
+          Duration(
+            milliseconds: (context['_clockOffsetMs'] as num?)?.toInt() ?? 0,
+          ),
+        )
+        .toIso8601String(),
+    'removed': empty,
+    if (!empty && reading.completed) 'scaleStable': true,
+  };
   Future<void> restore() async {
     final rows = await sync.commands(sessionId);
-    final pending =
-        rows.where((r) => r['status'] == 'awaitingRemoval').lastOrNull;
+    final pending = rows
+        .where((r) => r['status'] == 'awaitingRemoval')
+        .lastOrNull;
     if (pending != null) {
       _acceptedPayload = object(pending['payload']);
       placementId = _acceptedPayload!['commandId'] as String;
@@ -154,13 +206,17 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     method = identification;
     _identifiedAt = now;
     _before = _sample(scale.lastReading!, true);
+    _nativeStabilitySeen = _nativeStabilitySeen || scale.lastReading!.completed;
+    _locked = null;
+    _lockedAt = null;
     _window.clear();
     error = null;
     _changed();
   }
 
   void _connectionChanged() {
-    if (!matchesScale && !awaitingRemoval) {
+    if (!matchesScale && !awaitingRemoval && !busy) {
+      _nativeStabilitySeen = false;
       _clear();
     }
     _changed();
@@ -175,6 +231,7 @@ class OfflineBluetoothCapture extends ChangeNotifier {
         !_fresh(reading)) {
       return;
     }
+    if (reading.completed) _nativeStabilitySeen = true;
     if (reading.platformEmpty) {
       if (awaitingRemoval) {
         unawaited(confirmRemoval());
@@ -186,11 +243,16 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     }
     if (awaitingRemoval) return;
     if (reading.overloaded || reading.grams < 0) {
+      _locked = null;
       _window.clear();
       _changed();
       return;
     }
     final sample = _sample(reading, false);
+    // A firmware lock is a real observation, even if it follows a process event
+    // inside the 400 ms spacing used by the fallback window.
+    _locked = reading.completed ? sample : null;
+    _lockedAt = reading.completed ? reading.receivedAt : null;
     if (_window.isNotEmpty &&
         DateTime.parse(sample['measuredAt'] as String)
                 .difference(
@@ -198,6 +260,7 @@ class OfflineBluetoothCapture extends ChangeNotifier {
                 )
                 .inMilliseconds <
             400) {
+      _changed();
       return;
     }
     _window.add(sample);
@@ -207,6 +270,21 @@ class OfflineBluetoothCapture extends ChangeNotifier {
 
   Future<void> accept() async {
     if (!canAccept) return;
+    // Freeze exactly what the user accepted before any storage await. New BLE
+    // packets cannot change the accepted weight, time, volume or stability kind.
+    final acceptedAt = now;
+    final acceptedQuantity = quantity!;
+    final acceptedBottle = Map<String, dynamic>.from(_bottle!);
+    final acceptedId = placementId!;
+    final identifiedAt = _identifiedAt!.toIso8601String();
+    final acceptedMethod = method;
+    final emptyBefore = Map<String, dynamic>.from(_before!);
+    final selectedSamples = _locked != null
+        ? [Map<String, dynamic>.from(_locked!)]
+        : _window.map((s) => Map<String, dynamic>.from(s)).toList();
+    final stabilityMethod = _locked != null
+        ? 'ScaleLocked'
+        : 'ObservationWindow';
     busy = true;
     _changed();
     try {
@@ -214,24 +292,29 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       final prior = rows
           .where(
             (r) =>
-                r['payload']['bottleId'] == _bottle!['bottleId'] &&
+                r['payload']['bottleId'] == acceptedBottle['bottleId'] &&
                 r['payload']['contextToken'] == context['token'] &&
                 r['status'] != 'discarded',
           )
           .lastOrNull;
       final payload = <String, dynamic>{
-        'commandId': placementId,
+        'commandId': acceptedId,
         'contextToken': context['token'],
-        'bottleId': _bottle!['bottleId'],
+        'bottleId': acceptedBottle['bottleId'],
         'previousCommandId': prior?['payload']['commandId'],
-        'identificationMethod': method,
-        'identifiedAt': _identifiedAt!.toIso8601String(),
-        'acceptedAt': now.toIso8601String(),
-        'emptyBefore': _before,
-        'samples': List<Map<String, dynamic>>.from(_window),
+        'identificationMethod': acceptedMethod,
+        'identifiedAt': identifiedAt,
+        'acceptedAt': acceptedAt.toIso8601String(),
+        'stabilityMethod': stabilityMethod,
+        'emptyBefore': emptyBefore,
+        'samples': selectedSamples,
       };
-      await sync.saveAccepted(sessionId, payload, quantity!,
-          expectedOwner: context['_ownerScope'] as String?);
+      await sync.saveAccepted(
+        sessionId,
+        payload,
+        acceptedQuantity,
+        expectedOwner: context['_ownerScope'] as String?,
+      );
       _acceptedPayload = payload;
       error = null;
     } catch (_) {
@@ -272,6 +355,8 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     _bottle = null;
     _acceptedPayload = null;
     _before = null;
+    _locked = null;
+    _lockedAt = null;
     _window.clear();
     _identifiedAt = null;
   }

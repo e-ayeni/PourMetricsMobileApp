@@ -8,6 +8,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/widgets/bottle_fill_widget.dart';
+import '../../../core/widgets/error_view.dart';
 import '../providers/inventory_provider.dart';
 import 'detail_widgets.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
@@ -24,6 +25,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
   bool _editing = false;
   bool _saving = false;
   Map<String, dynamic>? _data;
+  late Future<Response<dynamic>> _loadFuture;
 
   late final TextEditingController _rfidCtrl;
   String? _selectedVenueId;
@@ -32,7 +34,12 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
   void initState() {
     super.initState();
     _rfidCtrl = TextEditingController();
+    _loadFuture = _fetchBottle();
   }
+
+  Future<Response<dynamic>> _fetchBottle() => ref
+      .read(dioProvider)
+      .get('${ApiConstants.bottles}/${widget.bottleId}');
 
   @override
   void dispose() {
@@ -123,9 +130,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
     final isAdmin = ref.can('bottles.retire');
 
     return FutureBuilder<Response<dynamic>>(
-      future: ref
-          .read(dioProvider)
-          .get('${ApiConstants.bottles}/${widget.bottleId}'),
+      future: _loadFuture,
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: PourLoadingIndicator()));
@@ -133,7 +138,11 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
         if (snap.hasError || snap.data == null) {
           return Scaffold(
             appBar: AppBar(title: const Text('Bottle')),
-            body: const Center(child: Text('Failed to load bottle')),
+            body: ErrorView(
+              message:
+                  'Could not load bottle details. Check your connection and try again.',
+              onRetry: () => setState(() => _loadFuture = _fetchBottle()),
+            ),
           );
         }
 
@@ -313,7 +322,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                     value: '${fullG.toStringAsFixed(0)} g',
                   ),
                   InfoRow(
-                    label: 'Empty',
+                    label: 'Empty bottle weight',
                     value: '${emptyG.toStringAsFixed(0)} g',
                   ),
                 ],

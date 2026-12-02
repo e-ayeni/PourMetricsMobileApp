@@ -81,7 +81,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
             child: const Text('Confirm'),
           ),
@@ -142,19 +142,17 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
             child: Column(
               children: [
                 Text(
-                  widget.qrOnly
-                      ? 'Scan the PourMetrics sticker on this bottle'
-                      : 'Align the manufacturer barcode within the frame',
+                  widget.qrOnly ? 'Scan bottle QR' : 'Scan bottle barcode',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                  style: const TextStyle(color: Colors.white, fontSize: 15),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 TextButton.icon(
                   onPressed: _enterManually,
-                  icon: const Icon(Icons.keyboard, color: AppColors.primary),
+                  icon: const Icon(Icons.keyboard, color: AppColors.gold),
                   label: const Text(
                     'Enter manually',
-                    style: TextStyle(color: AppColors.primary),
+                    style: TextStyle(color: AppColors.gold),
                   ),
                 ),
               ],

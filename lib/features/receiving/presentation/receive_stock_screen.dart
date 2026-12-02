@@ -1,12 +1,21 @@
-import '../../catalogue/presentation/catalogue_screen.dart';
-import '../../catalogue/presentation/catalogue_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/constants/app_colors.dart';
+import '../../../core/widgets/ux_helpers.dart';
+import '../../catalogue/presentation/catalogue_image.dart';
+import '../../catalogue/presentation/catalogue_screen.dart';
 import '../../inventory/presentation/barcode_scanner_screen.dart';
 import '../../inventory/providers/inventory_provider.dart';
 import '../../stocktaking/data/stocktake_repository.dart';
 import '../../stocktaking/providers/monitoring_provider.dart';
 import '../data/receiving_repository.dart';
+
+const _receivingHelpPoints = [
+  'Receive sealed, full bottles only.',
+  'Select an approved delivery (approved by someone else), or leave unplanned stock to request independent approval.',
+  'Scan the bottle barcode to confirm the product and size, then attach and scan one unused PourMetrics QR sticker per bottle.',
+  'Use the menu in the top right if the barcode is unreadable or you want to browse the liquor library.',
+];
 
 final receivingScannerProvider =
     Provider<Future<String?> Function(BuildContext, bool)>(
@@ -15,9 +24,7 @@ final receivingScannerProvider =
             MaterialPageRoute(
               builder: (_) => BarcodeScannerScreen(
                 qrOnly: qr,
-                title: qr
-                    ? 'Scan PourMetrics QR sticker'
-                    : 'Scan manufacturer barcode',
+                title: qr ? 'Scan bottle QR' : 'Scan bottle barcode',
               ),
             ),
           ),
@@ -38,6 +45,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
   String? _venue, _venueName, _user, _location, _barcode, _manualReason, _error;
   bool _loading = true, _busy = false, _allowed = false;
   ReceivingRepository get _repo => ref.read(receivingRepositoryProvider);
+
   @override
   void initState() {
     super.initState();
@@ -120,6 +128,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
 
   Future<String?> _scan({bool qr = false}) =>
       ref.read(receivingScannerProvider)(context, qr);
+
   Future<void> _chooseProduct({bool manual = false}) async {
     final barcode = manual ? null : await _scan();
     if (!manual && barcode == null || !mounted) return;
@@ -210,7 +219,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
     final code = scanned.trim().toUpperCase();
     if (_lines.any((l) => l['qrCode'] == code)) {
       _fail(
-        'This sticker is already in this receipt. Each bottle needs its own sticker.',
+        'This sticker is already in this receipt. Attach and scan a different unused sticker.',
       );
       return;
     }
@@ -236,6 +245,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
         d['status'] == 'Approved' &&
         d['approvedBy'] != _user,
   );
+
   Future<void> _confirm({bool exception = false}) async {
     String? reason;
     if (exception && _pending == null) {
@@ -301,7 +311,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
           content: Text(
             exception
                 ? 'These ${_lines.length} bottles will NOT enter usable stock. Their QR labels will be reserved until another authorised person approves or rejects this request.'
-                : '${_lines.length} sealed bottles will be checked against the approved delivery. Confirm the product sizes, stickers and destination.',
+                : '${_lines.length} sealed bottles will be checked against the approved delivery. Confirm the product sizes, stickers, and destination.',
           ),
           actions: [
             TextButton(
@@ -334,250 +344,378 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
     });
   }
 
+  bool get _canSubmit =>
+      !_busy &&
+      _lines.isNotEmpty &&
+      _location != null &&
+      _reference.text.trim().isNotEmpty;
+
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('Receive stock')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (_venueName != null)
-                  Text(
-                    _venueName!,
-                    style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) {
+    final activeForm =
+        !_loading && _allowed && _receipt == null && _pending == null;
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Receive stock'),
+          actions: [
+            const HelpIconButton(
+              title: 'Receiving help',
+              points: _receivingHelpPoints,
+            ),
+            if (activeForm)
+              PopupMenuButton<String>(
+                tooltip: 'More options',
+                enabled: !_busy,
+                onSelected: (value) {
+                  if (value == 'manual') {
+                    _chooseProduct(manual: true);
+                  } else if (value == 'library') {
+                    _browseShared();
+                  } else if (value == 'exception') {
+                    _confirm(exception: true);
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'manual',
+                    child: Text('Select product manually'),
                   ),
-                if (_error != null)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(_error!, key: const Key('receiving-error')),
+                  const PopupMenuItem(
+                    value: 'library',
+                    child: Text('Find in liquor library'),
+                  ),
+                  if (_approvedDelivery && _canSubmit)
+                    const PopupMenuItem(
+                      value: 'exception',
+                      child: Text('Request exception approval'),
                     ),
-                  ),
-                if (!_allowed) ...[
-                  const Text(
-                    'You do not have receiving permission for this venue. Ask your business admin or venue receiving manager.',
-                  ),
-                  TextButton(
-                    onPressed: _load,
-                    child: const Text('Refresh access'),
-                  ),
-                ] else if (_receipt != null) ...[
-                  const Icon(Icons.check_circle_outline, size: 48),
-                  Text(
-                    _receipt?['pendingApproval'] == true
-                        ? 'Awaiting independent approval — these bottles are not usable stock.'
-                        : 'Stock received',
-                    style: TextStyle(fontSize: 24),
-                  ),
-                  Text(
-                    'Receipt ${_receipt!['reference']} · ${(_receipt!['bottles'] as List).length} bottles',
-                  ),
-                  Text('Receipt ID: ${_receipt!['id']}'),
-                  if (_receipt?['pendingApproval'] != true)
-                    Text('Received at: ${_receipt!['receivedAt']}'),
-                  if (_receipt?['pendingApproval'] == true)
-                    Text('Request status: ${_receipt!['status']}'),
-                  if (_receipt!['shiftId'] != null)
-                    const Text(
-                      'Inbound movements recorded for the trading shift.',
+                ],
+              ),
+          ],
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_venueName != null) ...[
+                    Text(
+                      _venueName!,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  ...objects(_receipt!['bottles']).map(
-                    (b) => ListTile(
-                      title: Text(
-                        '${b['productName']} · ${b['bottleVolumeMl']} ml',
+                    const SizedBox(height: 8),
+                  ],
+                  if (!_allowed) ...[
+                    const NoticeBanner(
+                      message:
+                          'You do not have receiving permission for this venue. Ask your business admin or venue receiving manager.',
+                    ),
+                    if (_error != null)
+                      InlineErrorBanner(
+                        message: _error!,
+                        textKey: const Key('receiving-error'),
                       ),
-                      subtitle: Text(b['qrCode'] as String),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _load,
+                      child: const Text('Refresh access'),
                     ),
-                  ),
-                  FilledButton(
-                    onPressed: () => setState(() {
-                      _receipt = null;
-                      _lines = [];
-                      _product = null;
-                      _reference.clear();
-                    }),
-                    child: const Text('Receive another delivery'),
-                  ),
-                ] else if (_pending != null) ...[
-                  const Text('Finish receipt confirmation'),
-                  Text('Reference: ${_pending!['reference']}'),
-                  ...objects(_pending!['lines']).map(
-                    (l) => ListTile(
-                      title: Text(l['qrCode'] as String),
-                      subtitle: Text('Product ${l['productId']}'),
+                  ] else if (_receipt != null) ...[
+                    const Icon(
+                      Icons.check_circle_outline,
+                      size: 48,
+                      color: AppColors.success,
                     ),
-                  ),
-                  FilledButton(
-                    onPressed: _busy ? null : _confirm,
-                    child: const Text('Retry receipt confirmation'),
-                  ),
-                ] else ...[
-                  const Text(
-                    'Receive sealed, full bottles. Scan the barcode printed on the individual bottle, then check its name and size. Each bottle needs a different PourMetrics QR sticker.',
-                  ),
-                  const SizedBox(height: 16),
-                  if (_locations.isEmpty)
-                    const Text(
-                      'A business admin or manager must create a stock location in Stock setup before receiving.',
+                    const SizedBox(height: 8),
+                    Text(
+                      _receipt?['pendingApproval'] == true
+                          ? 'Awaiting independent approval — these bottles are not usable stock.'
+                          : 'Stock received',
+                      style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                  DropdownButtonFormField<String>(
-                    initialValue: _delivery ?? '',
-                    decoration: const InputDecoration(
-                      labelText: 'Approved delivery',
+                    const SizedBox(height: 6),
+                    Text(
+                      '${(_receipt!['bottles'] as List).length} bottles · ${_receipt!['reference']}',
                     ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('Unplanned stock — needs approval'),
+                    if (_receipt!['shiftId'] != null)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Inbound movements recorded for the active shift.',
+                        ),
                       ),
-                      ..._deliveries
-                          .where((d) => d['status'] != 'Closed')
-                          .map(
-                            (d) => DropdownMenuItem(
-                              value: d['id'] as String,
-                              child: Text(
-                                '${d['reference']} · ${d['supplier']} · ${d['status']}${d['approvedBy'] == _user ? ' (you approved)' : ''}',
+                    const SizedBox(height: 12),
+                    ...objects(_receipt!['bottles']).map(
+                      (b) => Card(
+                        child: ListTile(
+                          title: Text(
+                            '${b['productName']} · ${b['bottleVolumeMl']} ml',
+                          ),
+                          trailing: const Icon(Icons.chevron_right, size: 18),
+                          onTap: () => showDetailsDialog(
+                            context,
+                            title: b['productName'] as String,
+                            details: [
+                              ('Bottle size', '${b['bottleVolumeMl']} ml'),
+                              ('Bottle QR', '${b['qrCode']}'),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => showDetailsDialog(
+                          context,
+                          title: 'Receipt details',
+                          details: [
+                            ('Reference', '${_receipt!['reference']}'),
+                            ('Receipt ID', '${_receipt!['id']}'),
+                            if (_receipt?['pendingApproval'] != true)
+                              ('Received at', '${_receipt!['receivedAt']}'),
+                            if (_receipt?['pendingApproval'] == true)
+                              ('Request status', '${_receipt!['status']}'),
+                          ],
+                        ),
+                        child: const Text('View receipt details'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        _receipt = null;
+                        _lines = [];
+                        _product = null;
+                        _reference.clear();
+                      }),
+                      child: const Text('Receive another delivery'),
+                    ),
+                  ] else if (_pending != null) ...[
+                    const NoticeBanner(
+                      message:
+                          'Confirmation was interrupted. Retry to confirm this exact receipt safely.',
+                    ),
+                    if (_error != null)
+                      InlineErrorBanner(
+                        message: _error!,
+                        textKey: const Key('receiving-error'),
+                      ),
+                    Text(
+                      'Reference: ${_pending!['reference']}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    ...objects(_pending!['lines']).map(
+                      (l) => ListTile(
+                        title: Text(
+                          (l['productName'] as String?) ?? 'Pending bottle',
+                        ),
+                        subtitle: Text('QR ${l['qrCode']}'),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: _busy ? null : _confirm,
+                      child: const Text('Retry receipt confirmation'),
+                    ),
+                  ] else ...[
+                    if (_locations.isEmpty)
+                      const InlineErrorBanner(
+                        message:
+                            'No stock area exists yet. Ask a manager to add a stock area in Stock areas before receiving.',
+                      ),
+                    DropdownButtonFormField<String>(
+                      initialValue: _delivery ?? '',
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Approved delivery',
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text(
+                            'Unplanned stock — needs approval',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        ..._deliveries
+                            .where((d) => d['status'] != 'Closed')
+                            .map(
+                              (d) => DropdownMenuItem(
+                                value: d['id'] as String,
+                                child: Text(
+                                  '${d['reference']} · ${d['supplier']} · ${d['status']}${d['approvedBy'] == _user ? ' (you approved)' : ''}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
-                          ),
+                      ],
+                      onChanged: _busy
+                          ? null
+                          : (v) => setState(() {
+                              _delivery = v == '' ? null : v;
+                            }),
+                    ),
+                    if (_delivery != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: _deliveries
+                              .where((d) => d['id'] == _delivery)
+                              .expand(
+                                (d) => objects(d['lines']).map(
+                                  (l) => Text(
+                                    '${l['productName'] ?? l['productId']} · ${l['bottleVolumeMl'] ?? ''} ml: ${(d['received'] as Map?)?[l['productId']] ?? 0}/${l['quantity']} received',
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ),
+                    if (!_approvedDelivery)
+                      const NoticeBanner(
+                        message:
+                            'Requires independent approval. Select a delivery approved by another person, or submit an approval request after scanning.',
+                      ),
+                    const SizedBox(height: 12),
+                    if (_locations.length > 1) ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: _location,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Stock area',
+                        ),
+                        items: _locations
+                            .map(
+                              (l) => DropdownMenuItem(
+                                value: l['id'] as String,
+                                child: Text(l['name'] as String),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _busy
+                            ? null
+                            : (v) => setState(() => _location = v),
+                      ),
+                      const SizedBox(height: 12),
                     ],
-                    onChanged: _busy
-                        ? null
-                        : (v) => setState(() {
-                            _delivery = v == '' ? null : v;
-                          }),
-                  ),
-                  if (_delivery != null)
-                    ..._deliveries
-                        .where((d) => d['id'] == _delivery)
-                        .expand(
-                          (d) => objects(d['lines']).map(
-                            (l) => Text(
-                              '${l['productName'] ?? l['productId']} · ${l['bottleVolumeMl'] ?? ''} ml: approved ${l['quantity']}, received ${(d['received'] as Map?)?[l['productId']] ?? 0}',
+                    TextField(
+                      controller: _reference,
+                      enabled: !_busy,
+                      maxLength: 100,
+                      decoration: const InputDecoration(
+                        labelText: 'Delivery / invoice reference',
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_error != null)
+                      InlineErrorBanner(
+                        message: _error!,
+                        textKey: const Key('receiving-error'),
+                      ),
+                    if (_product == null) ...[
+                      const SizedBox(height: 8),
+                      FilledButton.icon(
+                        onPressed: _busy ? null : () => _chooseProduct(),
+                        icon: const Icon(Icons.barcode_reader),
+                        label: const Text('Scan bottle barcode'),
+                      ),
+                    ] else ...[
+                      if (_product!['imageUrl'] != null)
+                        CatalogueImage(data: _product!),
+                      Card(
+                        child: ListTile(
+                          title: Text(_product!['name'] as String),
+                          subtitle: Text('${_product!['bottleVolumeMl']} ml'),
+                          trailing: TextButton(
+                            onPressed: _busy ? null : () => _chooseProduct(),
+                            child: const Text('Change'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text('Attach and scan one QR sticker per bottle.'),
+                      const SizedBox(height: 8),
+                      FilledButton.icon(
+                        onPressed: _busy || _lines.length >= 200
+                            ? null
+                            : _addSticker,
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: const Text('Scan bottle QR'),
+                      ),
+                    ],
+                    if (_lines.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        'Scanned bottles (${_lines.length}/200)',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      ..._lines.map(
+                        (l) => Card(
+                          child: ListTile(
+                            title: Text(
+                              '${l['productName']} · ${l['bottleVolumeMl']} ml',
+                            ),
+                            onTap: () => showDetailsDialog(
+                              context,
+                              title: l['productName'] as String,
+                              details: [
+                                ('Bottle size', '${l['bottleVolumeMl']} ml'),
+                                ('Bottle QR', '${l['qrCode']}'),
+                                if (l['manufacturerBarcode'] != null)
+                                  ('Barcode', '${l['manufacturerBarcode']}'),
+                                if (l['manualSelectionReason'] != null)
+                                  (
+                                    'Manual reason',
+                                    '${l['manualSelectionReason']}',
+                                  ),
+                              ],
+                            ),
+                            trailing: IconButton(
+                              tooltip: 'Remove bottle',
+                              icon: const Icon(Icons.close),
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() => _lines.remove(l)),
                             ),
                           ),
                         ),
-                  if (!_approvedDelivery)
-                    const Text(
-                      'Select a delivery approved by another person, or request an independent receiving exception below.',
-                    ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _location,
-                    decoration: const InputDecoration(
-                      labelText: 'Destination stock location',
-                    ),
-                    items: _locations
-                        .map(
-                          (l) => DropdownMenuItem(
-                            value: l['id'] as String,
-                            child: Text(l['name'] as String),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_reference.text.trim().isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            'Enter a delivery or invoice reference to continue.',
                           ),
-                        )
-                        .toList(),
-                    onChanged: _busy
-                        ? null
-                        : (v) => setState(() => _location = v),
-                  ),
-                  TextField(
-                    controller: _reference,
-                    enabled: !_busy,
-                    maxLength: 100,
-                    decoration: const InputDecoration(
-                      labelText: 'Delivery / invoice reference',
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  FilledButton.icon(
-                    onPressed: _busy ? null : () => _chooseProduct(),
-                    icon: const Icon(Icons.barcode_reader),
-                    label: const Text('Scan manufacturer barcode'),
-                  ),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _chooseProduct(manual: true),
-                    child: const Text(
-                      'Barcode missing or unreadable? Select product',
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _busy ? null : _browseShared,
-                    icon: const Icon(Icons.menu_book_outlined),
-                    label: const Text('Find in PourMetrics liquor library'),
-                  ),
-                  if (_product != null) ...[
-                    if (_product!['imageUrl'] != null)
-                      CatalogueImage(data: _product!),
-                    Card(
-                      child: ListTile(
-                        title: Text(_product!['name'] as String),
-                        subtitle: Text(
-                          '${_product!['bottleVolumeMl']} ml · ${_barcode ?? 'Manual selection'}',
+                        ),
+                      FilledButton(
+                        onPressed: _canSubmit
+                            ? () => _confirm(exception: !_approvedDelivery)
+                            : null,
+                        child: Text(
+                          _approvedDelivery
+                              ? 'Confirm receipt'
+                              : 'Request exception approval',
                         ),
                       ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _busy || _lines.length >= 200
-                          ? null
-                          : _addSticker,
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Scan QR sticker for this bottle'),
-                    ),
-                    const Text(
-                      'For more of the same bottle, attach and scan another unused sticker. Scan a new manufacturer barcode when the product or bottle size changes.',
-                    ),
+                    ],
                   ],
-                  const SizedBox(height: 16),
-                  Text(
-                    'Review bottles (${_lines.length}/200)',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  ..._lines.map(
-                    (l) => ListTile(
-                      title: Text(
-                        '${l['productName']} · ${l['bottleVolumeMl']} ml',
-                      ),
-                      subtitle: Text(l['qrCode'] as String),
-                      trailing: IconButton(
-                        tooltip: 'Remove bottle',
-                        icon: const Icon(Icons.close),
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() => _lines.remove(l)),
-                      ),
-                    ),
-                  ),
-                  OutlinedButton(
-                    onPressed:
-                        _busy ||
-                            _lines.isEmpty ||
-                            _location == null ||
-                            _reference.text.trim().isEmpty
-                        ? null
-                        : () => _confirm(exception: true),
-                    child: const Text('Request exception approval'),
-                  ),
-                  FilledButton(
-                    onPressed:
-                        _busy ||
-                            !_approvedDelivery ||
-                            _lines.isEmpty ||
-                            _location == null ||
-                            _reference.text.trim().isEmpty
-                        ? null
-                        : _confirm,
-                    child: const Text('Review and confirm receipt'),
-                  ),
+                  if (_busy) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                  ],
                 ],
-                if (_busy) const LinearProgressIndicator(),
-              ],
-            ),
-    ),
-  );
+              ),
+      ),
+    );
+  }
 }
 
 class _ProductPicker extends StatefulWidget {
@@ -601,6 +739,7 @@ class _ProductPickerState extends State<_ProductPicker> {
   Map<String, dynamic>? _selected;
   bool _busy = false;
   String? _error;
+
   @override
   void dispose() {
     _reason.dispose();
@@ -639,30 +778,36 @@ class _ProductPickerState extends State<_ProductPicker> {
               Text(
                 widget.barcode == null
                     ? 'Select the exact product and bottle size.'
-                    : 'Barcode ${widget.barcode} is not in this business catalogue. Select an existing product only after checking its label and size. This does not register the barcode.',
+                    : 'Barcode ${widget.barcode} is not in your products yet. Confirm the label and size before selecting.',
               ),
-            if (widget.unknown)
+            if (widget.unknown) ...[
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _search,
                       decoration: const InputDecoration(
-                        labelText: 'Search catalogue',
+                        labelText: 'Search products',
                       ),
                       onSubmitted: (_) => _find(),
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Search',
                     onPressed: _busy ? null : _find,
                     icon: const Icon(Icons.search),
                   ),
                 ],
               ),
-            if (_error != null) Text(_error!),
+            ],
+            if (_error != null) InlineErrorBanner(message: _error!),
             if (_products.isEmpty)
-              const Text(
-                'No products found. Ask a business admin to create the product and calibration before receiving.',
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'No matching products. Ask a business admin to add and calibrate this product first.',
+                ),
               ),
             ..._products.map(
               (p) => ListTile(
@@ -677,7 +822,8 @@ class _ProductPickerState extends State<_ProductPicker> {
                 onTap: () => setState(() => _selected = p),
               ),
             ),
-            if (widget.unknown)
+            if (widget.unknown) ...[
+              const SizedBox(height: 8),
               TextField(
                 controller: _reason,
                 maxLength: 500,
@@ -686,6 +832,7 @@ class _ProductPickerState extends State<_ProductPicker> {
                 ),
                 onChanged: (_) => setState(() {}),
               ),
+            ],
           ],
         ),
       ),

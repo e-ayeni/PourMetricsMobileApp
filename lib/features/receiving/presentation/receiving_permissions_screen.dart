@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/widgets/ux_helpers.dart';
 import '../../stocktaking/providers/monitoring_provider.dart';
 import '../data/receiving_repository.dart';
+
+const _permissionsHelpPoints = [
+  'Receiving access applies only to the selected venue.',
+  'Business admins can always receive stock and manage permissions.',
+  'A delegated Manager can grant staff receiving access, while only business admins can delegate permission management.',
+];
 
 class ReceivingPermissionsScreen extends ConsumerStatefulWidget {
   const ReceivingPermissionsScreen({super.key});
@@ -15,6 +22,7 @@ class _ReceivingPermissionsState
   List<Map<String, dynamic>> _users = [];
   String? _venue, _venueName, _error;
   bool _loading = true, _busy = false, _delegate = false, _allowed = false;
+
   @override
   void initState() {
     super.initState();
@@ -34,9 +42,9 @@ class _ReceivingPermissionsState
       if (!mounted) return;
       setState(() {
         _venue = venue;
-        _venueName = monitoring!.venues
-            .where((v) => v['id'] == venue)
-            .firstOrNull?['name'] as String?;
+        _venueName =
+            monitoring!.venues.where((v) => v['id'] == venue).firstOrNull?['name']
+                as String?;
         _delegate = access['canDelegateManagement'] == true;
         _allowed = access['canManagePermissions'] == true;
         _users = users;
@@ -44,26 +52,35 @@ class _ReceivingPermissionsState
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _error =
-            e is StateError ? e.message.toString() : receivingError(e));
+        setState(
+          () => _error = e is StateError
+              ? e.message.toString()
+              : receivingError(e),
+        );
       }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _save(Map<String, dynamic> user,
-      {bool? receive, bool? manage}) async {
+  Future<void> _save(
+    Map<String, dynamic> user, {
+    bool? receive,
+    bool? manage,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await ref.read(receivingRepositoryProvider).permission(
-          _venue!,
-          user['userId'] as String,
-          receive ?? user['canReceive'] == true,
-          manage ?? user['canManagePermissions'] == true);
+      await ref
+          .read(receivingRepositoryProvider)
+          .permission(
+            _venue!,
+            user['userId'] as String,
+            receive ?? user['canReceive'] == true,
+            manage ?? user['canManagePermissions'] == true,
+          );
       await _load();
       ref.invalidate(receivingAccessProvider);
     } catch (e) {
@@ -75,52 +92,71 @@ class _ReceivingPermissionsState
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Receiving permissions'), actions: [
-          IconButton(
-              onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh))
-        ]),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(padding: const EdgeInsets.all(16), children: [
-                if (_venueName != null)
-                  Text(_venueName!,
-                      style: Theme.of(context).textTheme.titleLarge),
-                const Text(
-                    'Access applies only to this venue. Business admins can receive and manage permissions. A delegated Manager can authorize staff to receive; only business admins delegate management.'),
-                if (_error != null)
-                  Card(
-                      child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text(_error!))),
-                if (!_allowed)
-                  const Text(
-                      'You do not have permission to manage receiving at this venue.'),
-                if (_busy) const LinearProgressIndicator(),
-                ..._users.map((u) {
-                  final admin = u['role'] == 'Admin';
-                  final manager = u['canManagePermissions'] == true;
-                  final editable = !_busy && !admin && (_delegate || !manager);
-                  return Card(
-                      child: Column(children: [
-                    ListTile(
+    appBar: AppBar(
+      title: const Text('Receiving access'),
+      actions: [
+        const HelpIconButton(
+          title: 'Receiving access help',
+          points: _permissionsHelpPoints,
+        ),
+        IconButton(
+          tooltip: 'Refresh',
+          onPressed: _busy ? null : _load,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_venueName != null) ...[
+                Text(
+                  _venueName!,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (_error != null) InlineErrorBanner(message: _error!),
+              if (!_allowed)
+                const NoticeBanner(
+                  message:
+                      'You do not have permission to manage receiving access at this venue.',
+                ),
+              if (_busy) const LinearProgressIndicator(),
+              ..._users.map((u) {
+                final admin = u['role'] == 'Admin';
+                final manager = u['canManagePermissions'] == true;
+                final editable = !_busy && !admin && (_delegate || !manager);
+                return Card(
+                  child: Column(
+                    children: [
+                      ListTile(
                         title: Text('${u['name']} · ${u['role']}'),
-                        subtitle: Text(u['email'] as String)),
-                    SwitchListTile(
+                        subtitle: Text(u['email'] as String),
+                      ),
+                      SwitchListTile(
                         title: const Text('Receive stock'),
                         value: u['canReceive'] == true,
                         onChanged: editable && !manager
                             ? (v) => _save(u, receive: v)
-                            : null),
-                    if (admin || u['role'] == 'Manager')
-                      SwitchListTile(
-                          title: const Text('Manage receiving permissions'),
-                          subtitle: const Text('Includes receiving access'),
+                            : null,
+                      ),
+                      if (admin || u['role'] == 'Manager')
+                        SwitchListTile(
+                          title: const Text('Manage receiving access'),
+                          subtitle: const Text('Includes receiving stock'),
                           value: manager,
                           onChanged: !_busy && _delegate && !admin
                               ? (v) => _save(u, manage: v)
-                              : null),
-                  ]));
-                }),
-              ]),
-      );
+                              : null,
+                        ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+  );
 }

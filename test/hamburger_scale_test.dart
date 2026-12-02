@@ -147,6 +147,31 @@ void broadcastTest(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   broadcastTest(
+    'Hamburger forwards a firmware locked reading immediately without four repeated observations',
+    (clock, scale, platform, model) {
+      unawaited(scale.connect(model.deviceMac!));
+      clock.flushMicrotasks();
+      final observations = <ScaleReading>[];
+      final listener = scale.readings.listen(observations.add);
+      platform.weight(model, 8227);
+      expect(scale.lastReading!.completed, false);
+      clock.elapse(const Duration(milliseconds: 200));
+      platform.measured(
+        PPMeasurementDataState.completed,
+        PPBodyBaseModel()..weight = 8227..unit = PPUnitType.UnitG,
+        model,
+      );
+      expect(observations, hasLength(2));
+      expect(observations.last.completed, true);
+      expect(observations.last.grams, closeTo(822.7, .001));
+      expect(observations.last.fresh, true);
+      expect(observations.last.receivedAt.difference(observations.first.receivedAt),
+          lessThan(const Duration(seconds: 1)));
+      unawaited(listener.cancel());
+      clock.flushMicrotasks();
+    },
+  );
+  broadcastTest(
     'Hamburger keeps scanning after selection and receives only selected gram readings',
     (clock, scale, platform, model) {
       expect(scale.devices.single.name, 'LFSc');

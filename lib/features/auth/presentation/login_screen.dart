@@ -40,7 +40,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (next.hasError) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Invalid email or password.'),
+            content: const Text(
+              'Sign-in failed. Check your email, password, and connection.',
+            ),
             backgroundColor: AppColors.error,
           ),
         );
@@ -66,7 +68,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: 8),
                   Center(
                     child: Text(
-                      'Smart Coaster Analytics',
+                      'Bar inventory & pour tracking',
                       style: AppTextStyles.caption,
                     ),
                   ),

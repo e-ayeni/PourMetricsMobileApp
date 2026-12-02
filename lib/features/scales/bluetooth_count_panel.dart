@@ -2,12 +2,34 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../stocktaking/data/stocktake_repository.dart';
-import '../stocktaking/data/offline_count_sync.dart';
+import '../../core/widgets/ux_helpers.dart';
 import '../inventory/presentation/barcode_scanner_screen.dart';
-import 'offline_bluetooth_capture.dart';
+import '../stocktaking/data/offline_count_sync.dart';
+import '../stocktaking/data/stocktake_repository.dart';
 import 'lefu_scale_controller.dart';
+import 'offline_bluetooth_capture.dart';
 import 'scale_connection_controls.dart';
+
+const _countHelpPoints = [
+  'Set the scale to grams (g) and zero the empty scale using its physical button.',
+  'Scan the bottle QR sticker before placing the bottle on the scale.',
+  'Hold the bottle still until your phone vibrates, tap Accept & Next, then remove the bottle.',
+  'PourMetrics subtracts the bottle’s saved empty weight to calculate remaining liquor in ml.',
+];
+
+final countScannerProvider =
+    Provider<Future<Map<String, dynamic>?> Function(BuildContext)>(
+      (ref) =>
+          (context) => Navigator.of(context).push<Map<String, dynamic>>(
+            MaterialPageRoute(
+              builder: (_) => const BarcodeScannerScreen(
+                qrOnly: true,
+                title: 'Scan bottle QR',
+                returnMethod: true,
+              ),
+            ),
+          ),
+    );
 
 class BluetoothCountPanel extends ConsumerStatefulWidget {
   const BluetoothCountPanel({
@@ -31,6 +53,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
   String? _error;
   Timer? _timer;
   final _notified = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -75,15 +98,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
   }
 
   Future<void> _scan() async {
-    final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(
-        builder: (_) => const BarcodeScannerScreen(
-          qrOnly: true,
-          title: 'Scan bottle QR',
-          returnMethod: true,
-        ),
-      ),
-    );
+    final result = await ref.read(countScannerProvider)(context);
     if (result == null || !mounted) return;
     try {
       final tag = (result['value'] as String).trim().toUpperCase();
@@ -96,7 +111,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
           builder: (c) => AlertDialog(
             title: const Text('Count this bottle again?'),
             content: const Text(
-              'The new accepted reading replaces its draft quantity. Both acceptances remain auditable.',
+              'The new accepted reading replaces its draft quantity. Both readings stay in the audit log.',
             ),
             actions: [
               TextButton(
@@ -123,6 +138,27 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
     _changed();
   }
 
+  Future<void> _zeroScale(LefuScaleController scale) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Is the scale empty?'),
+        content: const Text('Remove any bottle before zeroing the scale.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Scale is empty'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await scale.zero();
+  }
+
   Future<void> _review(Map<String, dynamic> row) async {
     final controller = TextEditingController();
     final reason = await showDialog<String>(
@@ -133,8 +169,9 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'This accepted reading will be retained in the audit without changing the server quantity. Recount the bottle if needed.',
+              'This reading stays in the audit log without changing the server quantity. Recount the bottle if needed.',
             ),
+            const SizedBox(height: 12),
             TextField(
               controller: controller,
               decoration: const InputDecoration(labelText: 'Reason'),
@@ -165,6 +202,23 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
     }
   }
 
+  String _bottleLabel(String? bottleId) {
+    if (bottleId == null) return 'Bottle';
+    final fromContext = objects(_capture?.context['bottles'])
+        .where((b) => b['bottleId'] == bottleId)
+        .firstOrNull;
+    if (fromContext?['productName'] is String) {
+      return fromContext!['productName'] as String;
+    }
+    final fromEntries = objects(widget.session['entries'])
+        .where((e) => e['bottleId'] == bottleId)
+        .firstOrNull;
+    if (fromEntries?['productName'] is String) {
+      return fromEntries!['productName'] as String;
+    }
+    return 'Bottle';
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -185,59 +239,75 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const ScaleConnectionControls(),
+            Row(
+              children: [
+                const Expanded(child: ScaleConnectionControls(compact: true)),
+                if (c != null && c.matchesScale) ...[
+                  const HelpIconButton(
+                    title: 'Scale help',
+                    tooltip: 'Scale help',
+                    points: _countHelpPoints,
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Scale options',
+                    enabled: !c.busy && !widget.paused && !c.hasPlacement,
+                    onSelected: (action) {
+                      if (action == 'refresh') {
+                        _prepare(refresh: true);
+                      } else if (action == 'zero') {
+                        _zeroScale(scale);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'zero',
+                        child: Text(
+                          scale.supportsRemoteZero
+                              ? 'Zero empty scale'
+                              : 'Zero using scale button',
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'refresh',
+                        child: Text('Refresh checklist and calibration'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
             if (c == null) ...[
-              const Text('Preparing this count…'),
+              const SizedBox(height: 8),
               if (_error != null)
-                TextButton(
-                  onPressed: _prepare,
-                  child: const Text('Retry count preparation'),
-                ),
+                InlineErrorBanner(
+                  message: _error!,
+                  actionLabel: 'Retry preparation',
+                  onAction: _prepare,
+                )
+              else
+                const Text('Preparing this count…'),
             ],
             if (c != null && scale.connected && !c.matchesScale)
-              const Text('Connect the scale assigned to this count.'),
+              const InlineErrorBanner(
+                message:
+                    'Wrong scale connected. Disconnect and connect the scale assigned to this count.',
+              ),
             if (c != null && c.matchesScale) ...[
+              const SizedBox(height: 8),
               if (!c.hasPlacement) ...[
-                const Text(
-                  'Remove all bottles, wait for zero, then scan the QR sticker on the next bottle.',
-                ),
-                TextButton(
-                  onPressed: c.busy || widget.paused
-                      ? null
-                      : () => _prepare(refresh: true),
-                  child: const Text('Refresh checklist and calibration'),
-                ),
-                OutlinedButton(
-                  onPressed: c.busy || widget.paused
-                      ? null
-                      : () async {
-                          final confirmed = await showDialog<bool>(
-                            context: context,
-                            builder: (dialog) => AlertDialog(
-                              title: const Text('Is the platform empty?'),
-                              content: const Text(
-                                'Remove all bottles before setting zero.',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(dialog, false),
-                                  child: const Text('Cancel'),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(dialog, true),
-                                  child: const Text('Platform is empty'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirmed == true) await scale.zero();
-                        },
-                  child: Text(
-                    scale.supportsRemoteZero
-                        ? 'Zero empty platform'
-                        : 'Zero using scale button',
+                if (scale.lastReading != null)
+                  Text(
+                    '${scale.lastReading!.grams.toStringAsFixed(1)} g',
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
+                const SizedBox(height: 4),
+                Text(
+                  scale.lastReading?.platformEmpty == true
+                      ? 'Scan next bottle'
+                      : 'Remove everything from the scale',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
+                const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed:
                       c.busy ||
@@ -255,17 +325,22 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                     c.productName!,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                Text(
-                  c.awaitingRemoval
-                      ? 'Accepted — remove the bottle'
-                      : c.canAccept
-                      ? 'Stable reading ready'
-                      : 'Place the bottle on the scale and leave it still.',
-                ),
-                if (c.grams != null) Text('${c.grams!.toStringAsFixed(1)} g'),
                 if (c.quantity != null)
-                  Text('${c.quantity!.toStringAsFixed(1)} ml'),
-                if (c.canAccept)
+                  Text(
+                    '${c.quantity!.toStringAsFixed(1)} ml',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                if (c.grams != null) Text('${c.grams!.toStringAsFixed(1)} g'),
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    c.guidance,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                if (c.canAccept) ...[
+                  const SizedBox(height: 12),
                   FilledButton(
                     onPressed: () async {
                       await c.accept();
@@ -273,18 +348,20 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                     },
                     child: const Text('Accept & Next'),
                   ),
+                ],
                 if (c.awaitingRemoval &&
-                    scale.lastReading?.platformEmpty == true)
+                    scale.lastReading?.platformEmpty == true) ...[
+                  const SizedBox(height: 12),
                   OutlinedButton(
                     onPressed: c.busy ? null : c.confirmRemoval,
-                    child: const Text('Confirm platform empty'),
+                    child: const Text('Retry bottle removal'),
                   ),
+                ],
               ],
-              if (scale.lastReading?.fresh != true)
-                const Text(
-                  'Waiting for a fresh scale reading. Wake the scale if needed.',
-                ),
             ],
+            if (_error != null && c != null)
+              InlineErrorBanner(message: _error!),
+            if (c?.error != null) InlineErrorBanner(message: c!.error!),
             FutureBuilder<List<Map<String, dynamic>>>(
               future: ref
                   .read(offlineCountSyncProvider)
@@ -295,15 +372,34 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                       (r) => ['blocked', 'reviewPending'].contains(r['status']),
                     )
                     .toList();
+                if (blocked.isEmpty) return const SizedBox.shrink();
                 return Column(
                   children: [
+                    const SizedBox(height: 8),
                     for (final row in blocked)
                       ListTile(
+                        contentPadding: EdgeInsets.zero,
                         title: const Text('Accepted reading needs review'),
                         subtitle: Text(
                           row['status'] == 'reviewPending'
-                              ? 'Review decision awaiting reconciliation.'
-                              : '${row['payload']['bottleId']} · ${row['issue'] ?? 'Retry or review before finalising.'}',
+                              ? 'Review decision awaiting sync.'
+                              : '${_bottleLabel(row['payload']['bottleId'] as String?)} · ${row['issue'] ?? 'Retry or review before finalising.'}',
+                        ),
+                        onTap: () => showDetailsDialog(
+                          context,
+                          title: _bottleLabel(
+                            row['payload']['bottleId'] as String?,
+                          ),
+                          details: [
+                            (
+                              'Bottle ID',
+                              '${row['payload']['bottleId'] ?? '—'}',
+                            ),
+                            (
+                              'Issue',
+                              '${row['issue'] ?? 'Needs review before finalising.'}',
+                            ),
+                          ],
                         ),
                         trailing: row['status'] == 'blocked'
                             ? PopupMenuButton<String>(
@@ -321,16 +417,14 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                                   }
                                   if (mounted) await widget.onRefresh();
                                 },
-                                itemBuilder: (_) => [
-                                  const PopupMenuItem(
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
                                     value: 'retry',
-                                    child: Text('Retry reconciliation'),
+                                    child: Text('Retry sync'),
                                   ),
-                                  const PopupMenuItem(
+                                  PopupMenuItem(
                                     value: 'review',
-                                    child: Text(
-                                      'Review and keep server reading',
-                                    ),
+                                    child: Text('Keep server reading'),
                                   ),
                                 ],
                               )
@@ -340,9 +434,10 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                 );
               },
             ),
-            if (_error != null) Text(_error!),
-            if (c?.error != null) Text(c!.error!),
-            if (c?.busy == true) const LinearProgressIndicator(),
+            if (c?.busy == true) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(),
+            ],
           ],
         ),
       ),
