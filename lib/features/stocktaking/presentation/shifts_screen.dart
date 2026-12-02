@@ -13,15 +13,32 @@ class ShiftsScreen extends ConsumerStatefulWidget {
 }
 
 class _ShiftsState extends ConsumerState<ShiftsScreen> {
-  List<Map<String, dynamic>> _shifts = [], _locations = [], _devices = [];
+  List<Map<String, dynamic>> _shifts = [],
+      _locations = [],
+      _devices = [],
+      _bottles = [];
   String? _loadedVenue, _location, _device, _error;
   bool _loading = false, _busy = false, _simulator = false;
   final _name = TextEditingController();
+  @override
+  void initState() {
+    super.initState();
+    _name.addListener(_nameChanged);
+  }
+
+  void _nameChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _name.dispose();
     super.dispose();
   }
+
+  int get _bottleCount => _bottles
+      .where((b) => b['stockLocationId'] == _location && b['isRetired'] != true)
+      .length;
 
   Future<void> _load(String venue) async {
     if (_loading) return;
@@ -33,7 +50,8 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
       final repo = ref.read(stocktakeRepositoryProvider);
       final locations = await repo.locations(venue),
           shifts = await repo.shifts(venue),
-          devices = await repo.devices(venue);
+          devices = await repo.devices(venue),
+          bottles = await repo.bottles(venue);
       var simulator = false;
       if (kDebugMode) {
         try {
@@ -46,6 +64,7 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
         _simulator = simulator;
         _locations = locations;
         _shifts = shifts;
+        _bottles = bottles;
         _devices = devices
             .where((d) => d['kind'] == 'Station' && d['isActive'] != false)
             .toList();
@@ -79,7 +98,8 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
     if (_busy ||
         _location == null ||
         _device == null ||
-        _name.text.trim().isEmpty) {
+        _name.text.trim().isEmpty ||
+        _bottleCount == 0) {
       return;
     }
     setState(() => _busy = true);
@@ -173,6 +193,16 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                   ),
                 const SizedBox(height: 16),
                 const Text('Opening count → service → closing count'),
+                const SizedBox(height: 8),
+                const Text(
+                  'Before starting: receive bottles and link their QR stickers in Stock. Choose the area and scale below, then enter a shift name.',
+                ),
+                TextButton.icon(
+                  onPressed: () => context.go('/inventory'),
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: const Text('Prepare bottles in Stock'),
+                ),
+
                 if (_error != null)
                   Card(
                     child: Padding(
@@ -197,7 +227,9 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                           DropdownButtonFormField<String>(
                             value: _location,
                             decoration: const InputDecoration(
-                              labelText: 'Stock location',
+                              labelText: 'Stock area',
+                              helperText:
+                                  'The bar or store room you are counting.',
                             ),
                             items: _locations
                                 .map(
@@ -215,7 +247,7 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                           DropdownButtonFormField<String>(
                             value: _device,
                             decoration: const InputDecoration(
-                              labelText: 'Weighing station',
+                              labelText: 'Scale',
                             ),
                             items: _devices
                                 .map(
@@ -262,10 +294,18 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                 'Create development test station',
                               ),
                             ),
+                          Text(
+                            _bottleCount == 0
+                                ? 'No bottles in this stock area. Receive bottles and assign them to this area in Stock before starting.'
+                                : '$_bottleCount bottles ready in this stock area.',
+                          ),
+                          const SizedBox(height: 12),
                           TextField(
                             controller: _name,
                             decoration: const InputDecoration(
                               labelText: 'Shift name',
+                              helperText:
+                                  'Required. Give this count a name you will recognise.',
                             ),
                             maxLength: 100,
                           ),
@@ -274,10 +314,16 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                 _busy ||
                                     !ref.can('counts.perform') ||
                                     _device == null ||
-                                    _location == null
+                                    _location == null ||
+                                    _name.text.trim().isEmpty ||
+                                    _bottleCount == 0
                                 ? null
                                 : _start,
                             child: const Text('Start opening count'),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Next: zero the empty scale, scan a bottle QR and place it on the scale. Wait for the vibration, then tap Accept & Next.',
                           ),
                         ],
                       ),

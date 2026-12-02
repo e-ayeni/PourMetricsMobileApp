@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import '../../auth/providers/permissions_provider.dart';
 import '../../receiving/data/receiving_repository.dart';
 import 'package:flutter/material.dart';
@@ -471,7 +472,6 @@ class _ProductsTab extends ConsumerWidget {
                               'No products in this view',
                               style: AppTextStyles.caption,
                             ),
-
                           ],
                         ),
                       )
@@ -580,7 +580,7 @@ class _ProductTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '\$${price.toStringAsFixed(2)}',
+                    formatMoney(price, data['currency'] as String?),
                     style: AppTextStyles.amount,
                   ),
                   Text('/ shot', style: AppTextStyles.caption),

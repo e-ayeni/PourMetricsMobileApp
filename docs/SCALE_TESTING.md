@@ -309,3 +309,13 @@ python3 scripts/verify_lefu_release.py --apkanalyzer "$ANDROID_SDK_ROOT/cmdline-
 The SDK's credential-printing decryption helper is bypassed by a compatible private decoder. Its pure-Java fixture check can be compiled with javac and run as `com.example.pp_bluetooth_kit_flutter.LefuConfigurationDecoderCheck` using the main decoder and test source. All fixtures contain synthetic keys only.
 
 Physical verification remains Devices → Add device → Bluetooth scale → Find Bluetooth scale. Install over the existing test app and verify LFSc discovery and live readings before treating hardware integration as accepted.
+
+## Stock preparation and product setup — build 1.0.0+6
+
+The user confirmed scale connection on build +5. Shift setup now explains the opening/service/closing sequence, links to Stock preparation, shows the received bottle count for the selected area and disables Start opening count for a blank/whitespace name, missing area/scale or no received bottles in the area. Product catalogue entries alone are not physical bottle stock: staff must receive bottles, link their QR stickers and assign a stock area.
+
+Catalogue identity and bottle size are prefilled. Existing business product setup reuses its recorded weights, pricing and currency when explicitly loaded. Shared catalogue data does not supply invented tare/full weights, prices or universal density. Numerical example weights and prices have been removed from the add-product form. Actual empty/full weights remain required; Save product stays disabled until measurements are valid. For manual setup, leaving density blank derives `(fullWeightG - emptyWeightG) / bottleVolumeMl`; a verified density can be entered as an override. Coaster-guided setup still requires verified density before opening a calibration session.
+
+Shot size defaults to 25 ml with an explicit explanation. Density overrides, temperature and pour tolerances are under the labelled Advanced counting and pour settings section. Pour defaults remain 3 ml and 10%. Percentage inputs display human percentages (10) and divide by 100 on submission to preserve the API fraction (0.1). Product editing converts both directions, avoiding the former 0.1-under-% ambiguity.
+
+Product list and product details use the saved ISO currency code for selling and purchase prices, e.g. NGN 1,500.00. No migration or API deployment is required. Previously saved measurements and tolerance values are not rewritten; verify any weights entered from examples against the real bottle.

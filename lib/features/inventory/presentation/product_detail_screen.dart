@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import '../../auth/providers/permissions_provider.dart';
 import '../../catalogue/presentation/catalogue_image.dart';
 import 'package:dio/dio.dart';
@@ -96,7 +97,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     _standardPourCtrl.text = (d['standardPourMl'] as num?)?.toString() ?? '';
     _toleranceMlCtrl.text = (d['pourToleranceMl'] as num?)?.toString() ?? '3';
     _tolerancePercentCtrl.text =
-        (d['pourTolerancePercent'] as num?)?.toString() ?? '0.1';
+        (((d['pourTolerancePercent'] as num?)?.toDouble() ?? 0.1) * 100)
+            .toString();
     _sellingPriceCtrl.text =
         (d['sellingPricePerShot'] as num?)?.toString() ?? '';
     _costPriceCtrl.text = d['costPricePerBottle']?.toString() ?? '';
@@ -136,7 +138,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         'pourToleranceMode': pourToleranceModeToApiValue(_toleranceMode),
         'pourToleranceMl': double.tryParse(_toleranceMlCtrl.text) ?? 3.0,
         'pourTolerancePercent':
-            double.tryParse(_tolerancePercentCtrl.text) ?? 0.1,
+            (double.tryParse(_tolerancePercentCtrl.text) ?? 10) / 100,
         'sellingPricePerShot': double.tryParse(_sellingPriceCtrl.text) ?? 0.0,
         'costPricePerBottle': double.tryParse(_costPriceCtrl.text),
         'currency': _currency,
@@ -203,11 +205,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         final tolerancePercent =
             (d['pourTolerancePercent'] as num?)?.toDouble() ?? 0;
         final price = (d['sellingPricePerShot'] as num?)?.toDouble() ?? 0;
+        final currency = d['currency'] as String? ?? 'NGN';
         final costRaw = d['costPricePerBottle'];
         final cost = costRaw != null
-            ? '\$${(costRaw as num).toStringAsFixed(2)}'
+            ? formatMoney(costRaw as num, currency)
             : '—';
-        final currency = d['currency'] as String? ?? 'NGN';
 
         return Scaffold(
           appBar: AppBar(
@@ -502,7 +504,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ] else ...[
                     InfoRow(
                       label: 'Selling Price',
-                      value: '\$${price.toStringAsFixed(2)} / shot',
+                      value: '${formatMoney(price, currency)} / shot',
                     ),
                     InfoRow(label: 'Cost / Bottle', value: cost),
                     InfoRow(label: 'Currency', value: currency),

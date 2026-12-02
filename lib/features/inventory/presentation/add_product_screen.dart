@@ -1,3 +1,4 @@
+import '../../../core/utils/bottle_calibration.dart';
 import '../../catalogue/data/catalogue_repository.dart';
 import '../../catalogue/presentation/catalogue_image.dart';
 import 'package:dio/dio.dart';
@@ -88,19 +89,46 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     _imageUrl = TextEditingController();
     _emptyWeight = TextEditingController();
     _fullWeight = TextEditingController();
-    _bottleVolume = TextEditingController(text: '700');
-    _liquidDensity = TextEditingController(text: '0.789');
+    _bottleVolume = TextEditingController();
+    _liquidDensity = TextEditingController();
     _referenceTemperature = TextEditingController();
     _standardPour = TextEditingController(text: '25');
     _toleranceMl = TextEditingController(text: '3');
-    _tolerancePercent = TextEditingController(text: '0.1');
+    _tolerancePercent = TextEditingController(text: '10');
     _sellingPrice = TextEditingController();
     _costPrice = TextEditingController();
+
+    for (final controller in [
+      _emptyWeight,
+      _fullWeight,
+      _liquidDensity,
+      _bottleVolume,
+      _sellingPrice,
+      _name,
+    ]) {
+      controller.addListener(_refreshForm);
+    }
 
     if (widget.prefillBarcode != null) _barcodeChecked = true;
     if (_setupMode != null) _step = 1;
     if (widget.catalogueProductId != null) _loadCatalogue();
   }
+
+  void _refreshForm() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _manualReady =>
+      bottleDensity(
+            _liquidDensity.text,
+            _emptyWeight.text,
+            _fullWeight.text,
+            _bottleVolume.text,
+          ) !=
+          null &&
+      (double.tryParse(_emptyWeight.text) ?? -1) >= 0 &&
+      (double.tryParse(_fullWeight.text) ?? 0) >
+          (double.tryParse(_emptyWeight.text) ?? 0);
 
   Future<void> _loadCatalogue() async {
     setState(() {
@@ -122,8 +150,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       setState(() => _catalogueItem = product);
     } catch (_) {
       if (mounted) {
-        setState(() => _catalogueError =
-            'Unable to load the shared product. Retry before configuring it.');
+        setState(
+          () => _catalogueError =
+              'Unable to load the shared product. Retry before configuring it.',
+        );
       }
     } finally {
       if (mounted) setState(() => _catalogueLoading = false);
@@ -212,17 +242,22 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         (existing['bottleVolumeMl'] as num?)?.toString() ?? _bottleVolume.text;
     _liquidDensity.text =
         (existing['liquidDensityGPerMl'] as num?)?.toString() ??
-            _liquidDensity.text;
+        _liquidDensity.text;
     _referenceTemperature.text =
         (existing['referenceTemperatureC'] as num?)?.toString() ?? '';
     _standardPour.text =
         (existing['standardPourMl'] as num?)?.toString() ?? _standardPour.text;
     _toleranceMl.text =
         (existing['pourToleranceMl'] as num?)?.toString() ?? _toleranceMl.text;
-    _tolerancePercent.text =
-        (existing['pourTolerancePercent'] as num?)?.toString() ??
-            _tolerancePercent.text;
+    _tolerancePercent.text = existing['pourTolerancePercent'] is num
+        ? ((existing['pourTolerancePercent'] as num) * 100).toString()
+        : _tolerancePercent.text;
     _toleranceMode = normalizePourToleranceMode(existing['pourToleranceMode']);
+    _emptyWeight.text = existing['emptyWeightG']?.toString() ?? '';
+    _fullWeight.text = existing['fullWeightG']?.toString() ?? '';
+    _sellingPrice.text = existing['sellingPricePerShot']?.toString() ?? '';
+    _costPrice.text = existing['costPricePerBottle']?.toString() ?? '';
+    _currency = existing['currency'] as String? ?? 'NGN';
   }
 
   bool _validateCurrentStep() {
@@ -249,7 +284,9 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           _showError('Enter the shot size and selling price.');
           return false;
         }
-        if (!_positive(_liquidDensity.text)) {
+        if (!(_setupMode == _SetupMode.manual &&
+                _liquidDensity.text.trim().isEmpty) &&
+            !_positive(_liquidDensity.text)) {
           _showError('Enter a valid liquid density.');
           return false;
         }
@@ -257,9 +294,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         if (!_nonNegative(_toleranceMl.text) ||
             tolerancePercent == null ||
             tolerancePercent < 0 ||
-            tolerancePercent > 1) {
-          _showError(
-              'Use a pour range between 0 and 1 for the percentage value.');
+            tolerancePercent > 100) {
+          _showError('Enter a percentage between 0 and 100.');
           return false;
         }
         return true;
@@ -267,7 +303,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         if (_setupMode == _SetupMode.manual) {
           final empty = double.tryParse(_emptyWeight.text);
           final full = double.tryParse(_fullWeight.text);
-          if (empty == null || full == null || full <= empty) {
+          if (empty == null ||
+              full == null ||
+              empty < 0 ||
+              full <= empty ||
+              !_manualReady) {
             _showError('Enter valid empty and full bottle weights.');
             return false;
           }
@@ -292,17 +332,23 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       'barcode': _barcode.text.trim().isEmpty ? null : _barcode.text.trim(),
       'imageUrl': _imageUrl.text.trim().isEmpty ? null : _imageUrl.text.trim(),
       'bottleVolumeMl': double.parse(_bottleVolume.text),
-      'liquidDensityGPerMl': double.parse(_liquidDensity.text),
+      'liquidDensityGPerMl': bottleDensity(
+        _liquidDensity.text,
+        _emptyWeight.text,
+        _fullWeight.text,
+        _bottleVolume.text,
+      )!,
       'referenceTemperatureC': _referenceTemperature.text.trim().isEmpty
           ? null
           : double.parse(_referenceTemperature.text),
       'standardPourMl': double.parse(_standardPour.text),
       'pourToleranceMode': pourToleranceModeToApiValue(_toleranceMode),
       'pourToleranceMl': double.parse(_toleranceMl.text),
-      'pourTolerancePercent': double.parse(_tolerancePercent.text),
+      'pourTolerancePercent': double.parse(_tolerancePercent.text) / 100,
       'sellingPricePerShot': double.parse(_sellingPrice.text),
-      'costPricePerBottle':
-          _costPrice.text.trim().isEmpty ? null : double.parse(_costPrice.text),
+      'costPricePerBottle': _costPrice.text.trim().isEmpty
+          ? null
+          : double.parse(_costPrice.text),
       'currency': _currency,
     };
   }
@@ -347,10 +393,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     });
 
     try {
-      final session = await startProductCalibration(
-        ref.read(dioProvider),
-        {..._buildBasePayload(), 'deviceId': _selectedDeviceId},
-      );
+      final session = await startProductCalibration(ref.read(dioProvider), {
+        ..._buildBasePayload(),
+        'deviceId': _selectedDeviceId,
+      });
       if (!mounted) return;
       setState(() => _session = session);
     } on DioException catch (e) {
@@ -410,8 +456,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         'deviceName': _selectedDeviceName,
       }..removeWhere((key, value) => value == null || value.isEmpty);
       context.pushReplacement(
-          Uri(path: '/inventory/register-bottle', queryParameters: query)
-              .toString());
+        Uri(
+          path: '/inventory/register-bottle',
+          queryParameters: query,
+        ).toString(),
+      );
     } else {
       context.pop();
     }
@@ -466,12 +515,17 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     }
     if (_catalogueError != null) {
       return Scaffold(
-          appBar: AppBar(title: const Text('Set up library product')),
-          body: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(_catalogueError!),
-            TextButton(onPressed: _loadCatalogue, child: const Text('Retry'))
-          ])));
+        appBar: AppBar(title: const Text('Set up library product')),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_catalogueError!),
+              TextButton(onPressed: _loadCatalogue, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
     }
 
     return Scaffold(
@@ -487,7 +541,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                   if (_catalogueItem != null) ...[
                     CatalogueImage(data: _catalogueItem!),
                     const Text(
-                        'Shared product identity selected. Enter your business pricing and measured calibration values; these remain private to your business.'),
+                      'Shared product identity selected. Enter your business pricing and measured calibration values; these remain private to your business.',
+                    ),
                   ],
                   switch (_step) {
                     0 => _buildSetupChoice(),
@@ -505,6 +560,9 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
               isFinalStep: _step == 3,
               onBack: _previousStep,
               onNext: _nextStep,
+              canSave: _setupMode == _SetupMode.manual
+                  ? _manualReady
+                  : _session?['status'] == 'FullCaptured',
               onSave: _save,
             ),
           ],
@@ -586,8 +644,9 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             if (!_barcodeChecked && _barcode.text.isNotEmpty)
               IconButton(
                 icon: const Icon(Icons.search),
-                onPressed:
-                    _submitting ? null : () => _checkBarcode(_barcode.text),
+                onPressed: _submitting
+                    ? null
+                    : () => _checkBarcode(_barcode.text),
               ),
           ],
         ),
@@ -608,7 +667,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           label: 'Bottle size (ml)',
           controller: _bottleVolume,
           readOnly: widget.catalogueProductId != null,
-          hint: '700',
+          hint: 'Size printed on label',
           numeric: true,
         ),
         TextFormField(
@@ -631,102 +690,98 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Shot and price', style: AppTextStyles.heading),
+        Text('Pricing and serving size', style: AppTextStyles.heading),
         const SizedBox(height: 8),
-        Text(
-          'Set the standard shot, the allowed pour range, and the commercial values.',
-          style: AppTextStyles.caption,
+        const Text(
+          'Product details and bottle size come from the catalogue. Add your venue pricing below. Bottle weights are measured in the next step.',
         ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: _Field(
-                label: 'Standard shot (ml)',
-                controller: _standardPour,
-                hint: '25',
-                numeric: true,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _Field(
-                label: 'Density (g/ml)',
-                controller: _liquidDensity,
-                hint: '0.789',
-                numeric: true,
-              ),
-            ),
-          ],
-        ),
-        DropdownButtonFormField<String>(
-          initialValue: _toleranceMode,
-          decoration:
-              const InputDecoration(labelText: 'Allowed pour range uses'),
-          items: const [
-            DropdownMenuItem(value: 'Hybrid', child: Text('Both ml and %')),
-            DropdownMenuItem(value: 'FixedMl', child: Text('Only ml')),
-            DropdownMenuItem(value: 'Percentage', child: Text('Only %')),
-          ],
-          onChanged: (value) => setState(() => _toleranceMode = value!),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _Field(
-                label: 'Allowed pour range (ml)',
-                controller: _toleranceMl,
-                hint: '3',
-                numeric: true,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _Field(
-                label: 'Allowed pour range (%)',
-                controller: _tolerancePercent,
-                hint: '0.1',
-                numeric: true,
-              ),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: _Field(
-                label: 'Selling price / shot',
-                controller: _sellingPrice,
-                hint: '8.50',
-                numeric: true,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _Field(
-                label: 'Cost / bottle (optional)',
-                controller: _costPrice,
-                hint: '120.00',
-                numeric: true,
-              ),
-            ),
-          ],
-        ),
+        const SizedBox(height: 16),
         _Field(
-          label: 'Reference temperature (C, optional)',
-          controller: _referenceTemperature,
-          hint: '20',
+          label: 'Standard shot (ml)',
+          controller: _standardPour,
+          hint: 'Enter serving size',
           numeric: true,
+        ),
+        const Text(
+          'Default serving size: 25 ml. Change it to match your venue.',
         ),
         DropdownButtonFormField<String>(
           initialValue: _currency,
           decoration: const InputDecoration(labelText: 'Currency'),
-          items: const ['NGN', 'USD', 'GBP', 'EUR', 'ZAR']
-              .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-              .toList(),
+          items: const [
+            'NGN',
+            'USD',
+            'GBP',
+            'EUR',
+            'ZAR',
+          ].map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
           onChanged: (value) => setState(() => _currency = value!),
         ),
+        _Field(
+          label: 'Selling price / shot',
+          controller: _sellingPrice,
+          hint: 'Enter your selling price',
+          numeric: true,
+        ),
+        _Field(
+          label: 'Cost / bottle (optional)',
+          controller: _costPrice,
+          hint: 'Enter your purchase cost',
+          numeric: true,
+        ),
+        ExpansionTile(
+          title: const Text('Advanced counting and pour settings'),
+          subtitle: const Text(
+            'Pour defaults: 3 ml and 10%. Change only when needed.',
+          ),
+          children: [
+            const Text(
+              'Density converts weight to ml. For manual setup, leave it blank to calculate it from measured empty and full bottle weights. Enter an override only if you have a verified value.',
+            ),
+            _Field(
+              label: 'Density (g/ml)',
+              controller: _liquidDensity,
+              hint: _setupMode == _SetupMode.manual
+                  ? 'Calculated from weights'
+                  : 'Enter verified density',
+              numeric: true,
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _toleranceMode,
+              decoration: const InputDecoration(
+                labelText: 'Allowed pour range uses',
+              ),
+              items: const [
+                DropdownMenuItem(value: 'Hybrid', child: Text('Both ml and %')),
+                DropdownMenuItem(value: 'FixedMl', child: Text('Only ml')),
+                DropdownMenuItem(value: 'Percentage', child: Text('Only %')),
+              ],
+              onChanged: (v) => setState(() => _toleranceMode = v!),
+            ),
+            _Field(
+              label: 'Allowed pour range (ml)',
+              controller: _toleranceMl,
+              hint: 'Enter ml',
+              numeric: true,
+            ),
+            _Field(
+              label: 'Allowed pour range (%)',
+              controller: _tolerancePercent,
+              hint: 'Enter percent',
+              numeric: true,
+            ),
+            _Field(
+              label: 'Reference temperature (C, optional)',
+              controller: _referenceTemperature,
+              hint: 'Measured temperature',
+              numeric: true,
+            ),
+          ],
+        ),
+        if (_setupMode != _SetupMode.manual && _liquidDensity.text.isEmpty)
+          const Text(
+            'Coaster-guided setup needs a verified density. Enter it under Advanced counting and pour settings.',
+          ),
       ],
     );
   }
@@ -739,7 +794,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           Text('Bottle weights', style: AppTextStyles.heading),
           const SizedBox(height: 8),
           Text(
-            'Enter the empty and full bottle weights to finish product setup.',
+            'Use actual scale readings for this bottle size, with the same cap or pourer fitted. We do not supply example bottle weights. If density is blank, it is calculated from these measurements.',
             style: AppTextStyles.caption,
           ),
           const SizedBox(height: 24),
@@ -749,7 +804,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                 child: _Field(
                   label: 'Empty bottle weight (g)',
                   controller: _emptyWeight,
-                  hint: '420',
+                  hint: 'Measured grams',
                   numeric: true,
                 ),
               ),
@@ -758,7 +813,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                 child: _Field(
                   label: 'Full bottle weight (g)',
                   controller: _fullWeight,
-                  hint: '1200',
+                  hint: 'Measured grams',
                   numeric: true,
                 ),
               ),
@@ -766,7 +821,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           ),
           const SizedBox(height: 16),
           _SummaryCard(
-            title: 'Ready to save',
+            title: _manualReady ? 'Ready to save' : 'Measurements needed',
             lines: [
               '${_name.text.trim().isEmpty ? 'New product' : _name.text.trim()} · ${_bottleVolume.text} ml bottle',
               '${_standardPour.text} ml shot · $_currency ${_sellingPrice.text.isEmpty ? '0' : _sellingPrice.text} / shot',
@@ -792,28 +847,29 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         const SizedBox(height: 24),
         devicesAsync.when(
           loading: () => const LinearProgressIndicator(),
-          error: (_, __) => Text(
-            'Unable to load coasters',
-            style: AppTextStyles.caption,
-          ),
+          error: (_, __) =>
+              Text('Unable to load coasters', style: AppTextStyles.caption),
           data: (devices) => DropdownButtonFormField<String>(
             initialValue: _selectedDeviceId,
             decoration: const InputDecoration(labelText: 'Measure on coaster'),
             items: devices
-                .map((device) => DropdownMenuItem<String>(
-                      value: device['id'] as String,
-                      child: Text(
-                        '${device['coasterName'] ?? device['barLocation'] ?? 'Device'}${device['venueName'] != null ? ' · ${device['venueName']}' : ''}',
-                      ),
-                    ))
+                .map(
+                  (device) => DropdownMenuItem<String>(
+                    value: device['id'] as String,
+                    child: Text(
+                      '${device['coasterName'] ?? device['barLocation'] ?? 'Device'}${device['venueName'] != null ? ' · ${device['venueName']}' : ''}',
+                    ),
+                  ),
+                )
                 .toList(),
             onChanged: _session == null
                 ? (value) {
-                    final match =
-                        devices.cast<Map<String, dynamic>>().firstWhere(
-                              (device) => device['id'] == value,
-                              orElse: () => <String, dynamic>{},
-                            );
+                    final match = devices
+                        .cast<Map<String, dynamic>>()
+                        .firstWhere(
+                          (device) => device['id'] == value,
+                          orElse: () => <String, dynamic>{},
+                        );
                     setState(() {
                       _selectedDeviceId = value;
                       _selectedDeviceName = match['coasterName'] as String?;
@@ -862,11 +918,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
               onPressed: _submitting
                   ? null
                   : () => _runSessionAction(
-                        () => captureProductCalibrationEmpty(
-                          ref.read(dioProvider),
-                          _session!['id'] as String,
-                        ),
+                      () => captureProductCalibrationEmpty(
+                        ref.read(dioProvider),
+                        _session!['id'] as String,
                       ),
+                    ),
             ),
           if (sessionStatus == 'EmptyCaptured') ...[
             _ActionBanner(
@@ -877,11 +933,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
               onPressed: _submitting
                   ? null
                   : () => _runSessionAction(
-                        () => captureProductCalibrationFull(
-                          ref.read(dioProvider),
-                          _session!['id'] as String,
-                        ),
+                      () => captureProductCalibrationFull(
+                        ref.read(dioProvider),
+                        _session!['id'] as String,
                       ),
+                    ),
             ),
           ],
           if (sessionStatus == 'FullCaptured') ...[
@@ -941,8 +997,9 @@ class _StepHeader extends StatelessWidget {
               value: (step + 1) / labels.length,
               minHeight: 8,
               backgroundColor: AppColors.border,
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.primary),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                AppColors.primary,
+              ),
             ),
           ),
         ],
@@ -960,6 +1017,7 @@ class _FooterActions extends StatelessWidget {
     required this.onBack,
     required this.onNext,
     required this.onSave,
+    required this.canSave,
   });
 
   final int step;
@@ -969,6 +1027,7 @@ class _FooterActions extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onNext;
   final VoidCallback onSave;
+  final bool canSave;
 
   @override
   Widget build(BuildContext context) {
@@ -990,13 +1049,17 @@ class _FooterActions extends StatelessWidget {
           if (canGoBack) const SizedBox(width: 12),
           Expanded(
             child: ElevatedButton(
-              onPressed: isSaving ? null : (isFinalStep ? onSave : onNext),
+              onPressed: isSaving || (isFinalStep && !canSave)
+                  ? null
+                  : (isFinalStep ? onSave : onNext),
               child: isSaving
                   ? const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     )
                   : Text(isFinalStep ? 'Save product' : 'Continue'),
             ),
@@ -1040,10 +1103,13 @@ class _ModeCard extends StatelessWidget {
         child: Row(
           children: [
             CircleAvatar(
-              backgroundColor:
-                  selected ? AppColors.primary : AppColors.surfaceMuted,
-              child: Icon(icon,
-                  color: selected ? Colors.white : AppColors.primaryDark),
+              backgroundColor: selected
+                  ? AppColors.primary
+                  : AppColors.surfaceMuted,
+              child: Icon(
+                icon,
+                color: selected ? Colors.white : AppColors.primaryDark,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -1135,9 +1201,12 @@ class _ContextBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: AppTextStyles.body
-                        .copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  title,
+                  style: AppTextStyles.body.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 Text(subtitle, style: AppTextStyles.caption),
               ],
             ),
