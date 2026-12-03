@@ -391,7 +391,6 @@ void main() {
                 venueId: 'venue',
                 continuous: false,
                 shift: true,
-                qrTracking: true,
                 venues: [
                   {'id': 'venue', 'name': 'Lagos Venue'},
                 ],

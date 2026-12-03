@@ -55,7 +55,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   bool _barcodeChecked = false;
   late final ProductCalibrationCapture _capture;
   bool _manualFallback = false;
-  bool _usingCatalogueReference = false;
 
   late final TextEditingController _name;
   late final TextEditingController _category;
@@ -136,7 +135,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     _capture.reset();
     setState(() {
       _manualFallback = value;
-      _usingCatalogueReference = false;
       _emptyWeight.clear();
       _fullWeight.clear();
     });
@@ -174,20 +172,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       _imageUrl.text = product['imageUrl'] as String? ?? '';
       _barcode.text = (product['barcodes'] as List).first['code'] as String;
       _barcodeChecked = true;
-      final refEmpty = (product['referenceEmptyWeightG'] as num?)?.toDouble();
-      final refDensity = (product['referenceLiquidDensityGPerMl'] as num?)
-          ?.toDouble();
-      final vol = (product['bottleVolumeMl'] as num?)?.toDouble() ?? 0;
-      if (refEmpty != null &&
-          refEmpty > 0 &&
-          refDensity != null &&
-          refDensity > 0 &&
-          vol > 0) {
-        _manualFallback = true;
-        _usingCatalogueReference = true;
-        _emptyWeight.text = refEmpty.toStringAsFixed(1);
-        _fullWeight.text = (refEmpty + vol * refDensity).toStringAsFixed(1);
-      }
       setState(() => _catalogueItem = product);
     } catch (_) {
       if (mounted) {
@@ -722,11 +706,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           child: const Text('Enter measured weights manually instead'),
         ),
       ] else ...[
-        Text(
-          _usingCatalogueReference
-              ? 'Catalogue reference weights. Full weight is calculated; use the scale to verify.'
-              : 'Enter the actual empty and full bottle weights in grams.',
-        ),
+        const Text('Enter the actual empty and full bottle weights in grams.'),
         const SizedBox(height: 12),
         _Field(
           label: 'Empty bottle weight (g)',

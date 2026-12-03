@@ -44,8 +44,6 @@ class StocktakeRepository {
   final Dio dio;
   Future<List<Map<String, dynamic>>> locations(String venue) async =>
       objects(await read('/stocktakes/locations', query: {'venueId': venue}));
-  Future<Map<String, dynamic>> expectedStock(String locationId) async =>
-      object(await read('/stocktakes/expected', query: {'locationId': locationId}));
   Future<List<Map<String, dynamic>>> shiftTemplates(String venue) async =>
       objects(
         await read('/stocktakes/shift-templates', query: {'venueId': venue}),

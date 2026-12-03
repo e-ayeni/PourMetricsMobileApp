@@ -70,7 +70,6 @@ class CountRepository extends StocktakeRepository {
           'venueId': venue,
           'name': 'Evening shift',
           'status': 'Opening',
-          'qrTrackingEnabled': true,
         },
         'sessions': [
           {

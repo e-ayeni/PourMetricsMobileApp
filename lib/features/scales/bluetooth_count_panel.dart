@@ -10,18 +10,11 @@ import 'lefu_scale_controller.dart';
 import 'offline_bluetooth_capture.dart';
 import 'scale_connection_controls.dart';
 
-const _countHelpPointsQr = [
+const _countHelpPoints = [
   'Set the scale to grams (g) and zero the empty scale using its physical button.',
   'Scan the bottle QR sticker before placing the bottle on the scale.',
   'Hold the bottle still until your phone vibrates, tap Accept & Next, then remove the bottle.',
   'PourMetrics subtracts the bottle’s saved empty weight to calculate remaining liquor in ml.',
-];
-
-const _countHelpPointsBarcode = [
-  'Set the scale to grams (g) and zero the empty scale using its physical button.',
-  'Scan the bottle barcode (or tap Pick product) before placing an open bottle on the scale.',
-  'Hold the bottle still until your phone vibrates, tap Accept & Next, then remove the bottle.',
-  'For unopened bottles, tap Sealed count instead of placing them on the scale.',
 ];
 
 final countScannerProvider =
@@ -59,14 +52,12 @@ class BluetoothCountPanel extends ConsumerStatefulWidget {
     required this.identifier,
     required this.paused,
     required this.onRefresh,
-    this.qrTracking,
     this.onRecordSealed,
   });
   final Map<String, dynamic> session;
   final String identifier;
   final bool paused;
   final Future<void> Function() onRefresh;
-  final bool? qrTracking;
   final Future<void> Function([Map<String, dynamic>? product])? onRecordSealed;
   @override
   ConsumerState<BluetoothCountPanel> createState() =>
@@ -93,7 +84,6 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
       final context = await sync.prepare(
         widget.session['id'] as String,
         refresh: refresh,
-        expectedQrTracking: widget.qrTracking,
       );
       if (!mounted) return;
       final capture = OfflineBluetoothCapture(
@@ -201,9 +191,9 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
               .where(
                 (p) =>
                     query.isEmpty ||
-                    (p['name'] as String).toLowerCase().contains(
-                      query.toLowerCase(),
-                    ) ||
+                    (p['name'] as String)
+                        .toLowerCase()
+                        .contains(query.toLowerCase()) ||
                     ((p['barcode'] as String?) ?? '').contains(query),
               )
               .toList();
@@ -337,15 +327,15 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
 
   String _bottleLabel(String? bottleId) {
     if (bottleId == null) return 'Bottle';
-    final fromContext = objects(
-      _capture?.context['bottles'],
-    ).where((b) => b['bottleId'] == bottleId).firstOrNull;
+    final fromContext = objects(_capture?.context['bottles'])
+        .where((b) => b['bottleId'] == bottleId)
+        .firstOrNull;
     if (fromContext?['productName'] is String) {
       return fromContext!['productName'] as String;
     }
-    final fromEntries = objects(
-      widget.session['entries'],
-    ).where((e) => e['bottleId'] == bottleId).firstOrNull;
+    final fromEntries = objects(widget.session['entries'])
+        .where((e) => e['bottleId'] == bottleId)
+        .firstOrNull;
     if (fromEntries?['productName'] is String) {
       return fromEntries!['productName'] as String;
     }
@@ -376,12 +366,10 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
               children: [
                 const Expanded(child: ScaleConnectionControls(compact: true)),
                 if (c != null && c.matchesScale) ...[
-                  HelpIconButton(
+                  const HelpIconButton(
                     title: 'Scale help',
                     tooltip: 'Scale help',
-                    points: c.qrTracking
-                        ? _countHelpPointsQr
-                        : _countHelpPointsBarcode,
+                    points: _countHelpPoints,
                   ),
                   PopupMenuButton<String>(
                     tooltip: 'Scale options',
@@ -499,10 +487,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                             onPressed: c.busy || widget.paused
                                 ? null
                                 : () => widget.onRecordSealed!(),
-                            icon: const Icon(
-                              Icons.inventory_2_outlined,
-                              size: 18,
-                            ),
+                            icon: const Icon(Icons.inventory_2_outlined, size: 18),
                             label: const Text('Sealed count'),
                           ),
                         ),

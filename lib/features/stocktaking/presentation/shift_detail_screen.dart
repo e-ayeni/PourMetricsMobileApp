@@ -12,12 +12,11 @@ import '../../scales/bluetooth_count_panel.dart';
 import '../data/offline_count_sync.dart';
 import '../data/sales_csv.dart';
 import '../data/stocktake_repository.dart';
-import '../providers/monitoring_provider.dart';
 
 const _countingHelpPoints = [
-  'Count open bottles on the scale and record unopened bottles using Sealed count.',
-  'PourMetrics uses each product’s saved empty bottle weight and calibration to estimate remaining liquor in ml.',
-  'Tap any item in the list to view details, mark finished products (0 ml), or enter a manual reading.',
+  'Count each bottle on the checklist during opening and closing counts.',
+  'PourMetrics uses each bottle’s saved empty bottle weight and calibration to estimate remaining liquor in ml.',
+  'Tap any bottle in the list to view its QR sticker code or enter a manual reading or exception.',
   'Use the top-right menu during service to record movements, transfers, or sales imports.',
 ];
 
@@ -211,12 +210,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     return result;
   }
 
-  bool get _qrTracking {
-    if (_data == null) return false;
-    final flag = _shift['qrTrackingEnabled'];
-    if (flag is bool) return flag;
-    return ref.read(monitoringAccessProvider).valueOrNull?.qrTracking ?? false;
-  }
+  bool get _qrTracking => _data == null || _shift['qrTrackingEnabled'] != false;
 
   Future<void> _recordSealed(
     Map<String, dynamic> session, [
@@ -588,7 +582,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                     dialogError = null;
                   }),
                 ),
-                if (_qrTracking && (kind == 'Inbound' || kind == 'Outbound')) ...[
+                if (kind == 'Inbound' || kind == 'Outbound') ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: bottle,
@@ -652,7 +646,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   set(() => dialogError = 'Select a product.');
                   return;
                 }
-                if (_qrTracking && kind == 'Inbound' && bottle == null) {
+                if (kind == 'Inbound' && bottle == null) {
                   set(
                     () => dialogError =
                         'Select the bottle for an inbound movement.',
@@ -780,24 +774,19 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
               s['locationId'] != _shift['locationId'],
         )
         .toList();
-    final bottles = _qrTracking
-        ? (await _repo.bottles(
-            _shift['venueId'] as String,
-          )).where((b) => b['stockLocationId'] == _shift['locationId']).toList()
-        : <Map<String, dynamic>>[];
+    final bottles = (await _repo.bottles(
+      _shift['venueId'] as String,
+    )).where((b) => b['stockLocationId'] == _shift['locationId']).toList();
     if (!mounted) return;
-    if (shifts.isEmpty ||
-        (_qrTracking ? bottles.isEmpty : _products.isEmpty)) {
+    if (shifts.isEmpty || bottles.isEmpty) {
       setState(
-        () => _error = _qrTracking
-            ? 'A transfer needs an active bottle here and an open shift in another stock area.'
-            : 'A transfer needs a configured product and an active shift in another stock area.',
+        () => _error =
+            'A transfer needs an active bottle here and an open shift in another stock area.',
       );
       return;
     }
-    String destination = shifts.first['id'] as String;
-    String? bottle = _qrTracking ? bottles.first['id'] as String : null;
-    String? productId = !_qrTracking ? _products.first['id'] as String : null;
+    String destination = shifts.first['id'] as String,
+        bottle = bottles.first['id'] as String;
     final qty = TextEditingController(),
         reason = TextEditingController(),
         reference = newStocktakeId();
@@ -806,7 +795,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
-          title: Text(_qrTracking ? 'Transfer bottle' : 'Transfer stock'),
+          title: const Text('Transfer bottle'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -814,7 +803,6 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: destination,
-                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Destination'),
                   items: shifts
                       .map(
@@ -827,41 +815,21 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   onChanged: (v) => set(() => destination = v!),
                 ),
                 const SizedBox(height: 12),
-                if (_qrTracking)
-                  DropdownButtonFormField<String>(
-                    initialValue: bottle,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Bottle'),
-                    items: bottles
-                        .map(
-                          (b) => DropdownMenuItem(
-                            value: b['id'] as String,
-                            child: Text(
-                              '${b['productName'] ?? 'Bottle'} · ${b['rfidTag']}',
-                            ),
+                DropdownButtonFormField<String>(
+                  initialValue: bottle,
+                  decoration: const InputDecoration(labelText: 'Bottle'),
+                  items: bottles
+                      .map(
+                        (b) => DropdownMenuItem(
+                          value: b['id'] as String,
+                          child: Text(
+                            '${b['productName'] ?? 'Bottle'} · ${b['rfidTag']}',
                           ),
-                        )
-                        .toList(),
-                    onChanged: (v) => set(() => bottle = v!),
-                  )
-                else
-                  DropdownButtonFormField<String>(
-                    initialValue: productId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Product'),
-                    items: _products
-                        .map(
-                          (p) => DropdownMenuItem(
-                            value: p['id'] as String,
-                            child: Text(
-                              '${p['name']} · ${p['bottleVolumeMl']} ml',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) => set(() => productId = v!),
-                  ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => set(() => bottle = v!),
+                ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: qty,
@@ -901,7 +869,6 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                 Navigator.pop(c, {
                   'destinationShiftId': destination,
                   'bottleId': bottle,
-                  if (!_qrTracking) 'productId': productId,
                   'quantityMl': ml,
                   'reason': reason.text.trim(),
                   'reference': reference,
@@ -1164,7 +1131,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   if (_shift['status'] == 'Trading') ...[
                     const SizedBox(height: 8),
                     const Text(
-                      'Opening count complete. Record any movements during service, then start the closing count when service ends.',
+                      'Opening count complete. Start the closing count when service ends.',
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
@@ -1173,27 +1140,6 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                           : _closing,
                       child: const Text('Stop service & start closing count'),
                     ),
-                    if (ref.can('stock.adjust') || ref.can('stock.move')) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          if (ref.can('stock.adjust'))
-                            OutlinedButton.icon(
-                              onPressed: _busy ? null : _adjust,
-                              icon: const Icon(Icons.swap_vert, size: 18),
-                              label: const Text('Record movement'),
-                            ),
-                          if (ref.can('stock.move'))
-                            OutlinedButton.icon(
-                              onPressed: _busy ? null : _transfer,
-                              icon: const Icon(Icons.compare_arrows, size: 18),
-                              label: const Text('Transfer stock'),
-                            ),
-                        ],
-                      ),
-                    ],
                   ],
                   if (_data!['report'] != null) ...[
                     const SizedBox(height: 8),
@@ -1392,11 +1338,10 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         ),
       if (bluetoothIdentifier != null && ref.can('counts.perform'))
         BluetoothCountPanel(
-          key: ValueKey('${session['id']}-$_qrTracking'),
+          key: ValueKey(session['id']),
           session: session,
           identifier: bluetoothIdentifier,
           paused: _busy,
-          qrTracking: _qrTracking,
           onRecordSealed: _qrTracking
               ? null
               : ([product]) => _recordSealed(session, product),
@@ -1416,25 +1361,15 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         final sealedQty = e['sealedQuantity'] as int?;
         final unitSeq = (e['unitSequence'] as int?) ?? 1;
         final isMeasured = e['quantityMl'] != null;
-        final expMl = (e['expectedQuantityMl'] as num?)?.toDouble();
-        final expSealed = (e['expectedSealedQuantity'] as num?)?.toInt();
-        final expOpen = (e['expectedOpenCount'] as num?)?.toInt();
-        final expParts = <String>[
-          if (expOpen != null && expOpen > 0) '$expOpen open',
-          if (expSealed != null && expSealed > 0) '$expSealed sealed',
-        ];
-        final expHint = expMl != null
-            ? 'Expected: ${expParts.isNotEmpty ? '${expParts.join(', ')} · ' : ''}${expMl.toStringAsFixed(0)} ml'
-            : null;
         final subtitleText = _qrTracking
             ? '${!isMeasured ? 'Not counted' : '${(e['quantityMl'] as num).toStringAsFixed(1)} ml'}${e['exceptionReason'] != null ? '\n${e['exceptionReason']}' : ''}'
             : !isMeasured
-            ? '${expHint ?? 'Not counted yet'} — weigh, enter sealed, or mark finished'
+            ? 'Not counted yet — weigh, enter sealed count, or mark finished'
             : entryKind == 'SealedCount'
-            ? '${sealedQty ?? 0} sealed · ${(e['quantityMl'] as num).toStringAsFixed(0)} ml${expHint != null ? '\n$expHint' : ''}'
+            ? '${sealedQty ?? 0} sealed · ${(e['quantityMl'] as num).toStringAsFixed(0)} ml'
             : entryKind == 'ConfirmedEmpty'
-            ? 'Confirmed finished · 0 ml${expHint != null ? '\n$expHint' : ''}'
-            : 'Open bottle #$unitSeq · ${(e['quantityMl'] as num).toStringAsFixed(1)} ml${expHint != null ? '\n$expHint' : ''}';
+            ? 'Confirmed finished · 0 ml'
+            : 'Open bottle #$unitSeq · ${(e['quantityMl'] as num).toStringAsFixed(1)} ml';
         return Card(
           child: ListTile(
             title: Text(e['productName'] as String),
