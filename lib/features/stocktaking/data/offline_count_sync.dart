@@ -187,7 +187,12 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
       for (final raw in s['commands'] as List) {
         final row = Map<String, dynamic>.from(raw as Map),
             payload = Map<String, dynamic>.from(row['payload'] as Map);
-        final bottle = '${row['sessionId']}:${payload['bottleId']}';
+        final isProductMode =
+            payload['productId'] != null &&
+            payload['bottleId'] == '00000000-0000-0000-0000-000000000000';
+        final bottle = isProductMode
+            ? '${row['sessionId']}:cmd:${payload['commandId']}'
+            : '${row['sessionId']}:${payload['bottleId']}';
         if (row['status'] == 'blocked' || row['status'] == 'awaitingRemoval') {
           blockedBottles.add(bottle);
         }
@@ -311,10 +316,48 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
           r['status'] != 'discarded' &&
           (copy['_countOfflineCache'] == true || r['status'] != 'synced'))) {
         final payload = command['payload'] as Map;
-        for (final entry in session['entries'] as List) {
-          if (entry['bottleId'] == payload['bottleId']) {
-            entry['quantityMl'] = command['quantityMl'];
-            entry['source'] = 'MobileBluetoothOffline';
+        final isProductMode =
+            payload['productId'] != null &&
+            payload['bottleId'] == '00000000-0000-0000-0000-000000000000';
+        if (isProductMode) {
+          final entries = session['entries'] as List;
+          final placeholder = entries
+              .where(
+                (e) =>
+                    e['productId'] == payload['productId'] &&
+                    e['quantityMl'] == null,
+              )
+              .firstOrNull;
+          if (placeholder != null) {
+            placeholder['quantityMl'] = command['quantityMl'];
+            placeholder['source'] = 'MobileBluetoothOffline';
+            placeholder['entryKind'] = 'WeighedBottle';
+          } else {
+            entries.add({
+              'id': payload['commandId'],
+              'bottleId': null,
+              'productId': payload['productId'],
+              'productName': payload['productName'] ?? 'Product',
+              'tag': '',
+              'quantityMl': command['quantityMl'],
+              'source': 'MobileBluetoothOffline',
+              'entryKind': 'WeighedBottle',
+              'unitSequence': entries
+                      .where(
+                        (e) =>
+                            e['productId'] == payload['productId'] &&
+                            e['entryKind'] == 'WeighedBottle',
+                      )
+                      .length +
+                  1,
+            });
+          }
+        } else {
+          for (final entry in session['entries'] as List) {
+            if (entry['bottleId'] == payload['bottleId']) {
+              entry['quantityMl'] = command['quantityMl'];
+              entry['source'] = 'MobileBluetoothOffline';
+            }
           }
         }
       }

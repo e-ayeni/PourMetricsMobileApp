@@ -44,6 +44,10 @@ class StocktakeRepository {
   final Dio dio;
   Future<List<Map<String, dynamic>>> locations(String venue) async =>
       objects(await read('/stocktakes/locations', query: {'venueId': venue}));
+  Future<List<Map<String, dynamic>>> shiftTemplates(String venue) async =>
+      objects(
+        await read('/stocktakes/shift-templates', query: {'venueId': venue}),
+      );
   Future<List<Map<String, dynamic>>> shifts(String venue) async =>
       objects(await read('/stocktakes/shifts', query: {'venueId': venue}));
   Future<Map<String, dynamic>> detail(String id) async =>
@@ -55,10 +59,20 @@ class StocktakeRepository {
       objects(await read('/bottles', query: {'venueId': venue}));
   Future<List<Map<String, dynamic>>> products() async =>
       objects(await read('/products'));
-  Future<String> start(String location, String device, String name) async =>
+  Future<String> start(
+    String location,
+    String device,
+    String name, {
+    String? shiftTemplateId,
+  }) async =>
       (await dio.post(
         '/stocktakes/shifts',
-        data: {'locationId': location, 'deviceId': device, 'name': name},
+        data: {
+          'locationId': location,
+          'deviceId': device,
+          'name': name,
+          if (shiftTemplateId != null) 'shiftTemplateId': shiftTemplateId,
+        },
       ))
           .data['id'] as String;
   Future<bool> simulatorAvailable() async =>
@@ -103,6 +117,57 @@ class StocktakeRepository {
 
   Future<void> recordTare(String bottleId, Map<String, dynamic> payload) async {
     await dio.post('/stocktakes/bottles/$bottleId/tare', data: payload);
+  }
+
+  Future<void> recordProductTare(
+    String productId,
+    Map<String, dynamic> payload,
+  ) async {
+    await dio.post('/stocktakes/products/$productId/tare', data: payload);
+  }
+
+  Future<void> recordSealedCount(
+    String sessionId,
+    String productId,
+    int quantity,
+  ) async {
+    await dio.post(
+      '/stocktakes/sessions/$sessionId/sealed',
+      data: {'productId': productId, 'quantity': quantity},
+    );
+  }
+
+  Future<void> confirmProductEmpty(
+    String sessionId,
+    String productId, {
+    String? reason,
+  }) async {
+    await dio.post(
+      '/stocktakes/sessions/$sessionId/confirm-empty',
+      data: {'productId': productId, if (reason != null) 'reason': reason},
+    );
+  }
+
+  Future<void> recordProductManualWeight(
+    String sessionId,
+    String productId,
+    double weightG,
+    String reason, {
+    double accessoryOffsetG = 0,
+  }) async {
+    await dio.post(
+      '/stocktakes/sessions/$sessionId/product-manual',
+      data: {
+        'productId': productId,
+        'weightG': weightG,
+        'reason': reason,
+        'accessoryOffsetG': accessoryOffsetG,
+      },
+    );
+  }
+
+  Future<void> deleteProductEntry(String sessionId, String entryId) async {
+    await dio.delete('/stocktakes/sessions/$sessionId/entries/$entryId');
   }
 
   Future<void> deviceKind(String id, String kind) async {

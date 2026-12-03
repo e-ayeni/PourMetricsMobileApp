@@ -11,10 +11,11 @@ class MonitoringAccess {
     required this.continuous,
     required this.shift,
     required this.venues,
+    this.qrTracking = false,
   });
   final String plan;
   final String? venueId;
-  final bool continuous, shift;
+  final bool continuous, shift, qrTracking;
   final List<Map<String, dynamic>> venues;
   factory MonitoringAccess.fromJson(Map<String, dynamic> json) =>
       MonitoringAccess(
@@ -22,6 +23,7 @@ class MonitoringAccess {
         venueId: json['venueId'] as String?,
         continuous: json['continuousMonitoring'] == true,
         shift: json['shiftStocktaking'] == true,
+        qrTracking: json['qrTracking'] == true,
         venues: (json['venues'] as List? ?? [])
             .map((v) => Map<String, dynamic>.from(v as Map))
             .toList(),

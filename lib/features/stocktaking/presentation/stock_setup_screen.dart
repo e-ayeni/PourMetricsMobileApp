@@ -20,14 +20,24 @@ class StockSetupScreen extends ConsumerStatefulWidget {
 }
 
 class _StockSetupState extends ConsumerState<StockSetupScreen> {
-  List<Map<String, dynamic>> _bottles = [], _locations = [];
-  String? _bottle, _location, _error, _venue;
-  bool _busy = false, _loading = true;
+  List<Map<String, dynamic>> _bottles = [], _locations = [], _products = [];
+  String? _bottle, _product, _location, _error, _venue;
+  bool _busy = false, _loading = true, _qrTracking = true;
+  final _manualEmptyG = TextEditingController();
+  final _manualReason = TextEditingController();
+  bool _emptyConfirmed = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _manualEmptyG.dispose();
+    _manualReason.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -38,12 +48,16 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
       final repo = ref.read(stocktakeRepositoryProvider),
           locations = await repo.locations(_venue!);
       final bottles = await repo.bottles(_venue!);
+      final products = await repo.products();
       if (!mounted) return;
       setState(() {
+        _qrTracking = access?.qrTracking == true;
         _locations = locations;
         _bottles = bottles;
+        _products = products;
         _location ??= locations.firstOrNull?['id'] as String?;
         _bottle ??= bottles.firstOrNull?['id'] as String?;
+        _product ??= products.firstOrNull?['id'] as String?;
         final selected = bottles.where((b) => b['id'] == _bottle).firstOrNull;
         _location = selected?['stockLocationId'] as String? ?? _location;
       });
@@ -143,17 +157,134 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
             children: [
               if (_error != null) InlineErrorBanner(message: _error!),
               if (widget.emptyWeight && ref.can('tare.measure'))
-                BottleTarePanel(
-                  bottles: _bottles,
-                  bottleId: _bottle,
-                  onSelected: (id) => setState(() {
-                    _bottle = id;
-                    final bottle = _bottles.firstWhere((b) => b['id'] == id);
-                    _location =
-                        bottle['stockLocationId'] as String? ?? _location;
-                  }),
-                  onSaved: _load,
-                ),
+                if (_qrTracking)
+                  BottleTarePanel(
+                    bottles: _bottles,
+                    bottleId: _bottle,
+                    onSelected: (id) => setState(() {
+                      _bottle = id;
+                      final bottle = _bottles.firstWhere((b) => b['id'] == id);
+                      _location =
+                          bottle['stockLocationId'] as String? ?? _location;
+                    }),
+                    onSaved: _load,
+                  )
+                else
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Set product empty bottle weight',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'In Barcode mode, empty bottle weight is saved once per product and reused across all shifts.',
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            key: ValueKey('tare-product-$_product'),
+                            initialValue: _product,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Product',
+                            ),
+                            items: _products
+                                .map(
+                                  (p) => DropdownMenuItem(
+                                    value: p['id'] as String,
+                                    child: Text(
+                                      '${p['name']} · ${p['bottleVolumeMl']} ml (now ${p['emptyWeightG']} g)',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: _busy
+                                ? null
+                                : (v) => setState(() => _product = v),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _manualEmptyG,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Empty bottle weight (g)',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _manualReason,
+                            decoration: const InputDecoration(
+                              labelText: 'Reason / cap setup (e.g. Bare bottle)',
+                            ),
+                          ),
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: _emptyConfirmed,
+                            onChanged: _busy
+                                ? null
+                                : (v) =>
+                                      setState(() => _emptyConfirmed = v == true),
+                            title: const Text('Bottle is empty and dry'),
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton(
+                            onPressed: _busy ||
+                                    _product == null ||
+                                    _venue == null ||
+                                    !_emptyConfirmed
+                                ? null
+                                : () async {
+                                    final grams = double.tryParse(
+                                      _manualEmptyG.text.trim(),
+                                    );
+                                    final reason = _manualReason.text.trim();
+                                    if (grams == null ||
+                                        !grams.isFinite ||
+                                        grams <= 5 ||
+                                        grams > 5000 ||
+                                        reason.isEmpty) {
+                                      setState(
+                                        () => _error =
+                                            'Enter an empty weight between 5 and 5000 g and a short reason.',
+                                      );
+                                      return;
+                                    }
+                                    await _run(
+                                      () => ref
+                                          .read(stocktakeRepositoryProvider)
+                                          .recordProductTare(_product!, {
+                                            'venueId': _venue,
+                                            'commandId': newStocktakeId(),
+                                            'source': 'Manual',
+                                            'accessorySetup': 'Bare bottle',
+                                            'reason': reason,
+                                            'manualWeightG': grams,
+                                            'acceptedAt': DateTime.now()
+                                                .toUtc()
+                                                .toIso8601String(),
+                                            'emptyBottleConfirmed': true,
+                                          }),
+                                      'Empty bottle weight saved',
+                                    );
+                                    if (mounted) {
+                                      _manualEmptyG.clear();
+                                      _manualReason.clear();
+                                      setState(() => _emptyConfirmed = false);
+                                    }
+                                  },
+                            child: const Text('Save empty bottle weight'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               if (!widget.emptyWeight) ...[
                 if (_locations.isEmpty) ...[
                   const NoticeBanner(

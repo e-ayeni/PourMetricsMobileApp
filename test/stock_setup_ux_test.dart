@@ -17,12 +17,19 @@ class SignedInAdmin extends AuthNotifier {
 }
 
 class SetupRepository extends StocktakeRepository {
-  SetupRepository({required this.hasBottles}) : super(Dio());
+  SetupRepository({
+    required this.hasBottles,
+    this.templates = const [],
+  }) : super(Dio());
   final bool hasBottles;
+  final List<Map<String, dynamic>> templates;
   @override
   Future<List<Map<String, dynamic>>> locations(String venue) async => [
     {'id': 'area', 'name': 'Main bar'},
   ];
+  @override
+  Future<List<Map<String, dynamic>>> shiftTemplates(String venue) async =>
+      templates;
   @override
   Future<List<Map<String, dynamic>>> shifts(String venue) async => [];
   @override
@@ -75,6 +82,7 @@ void main() {
                   venueId: 'venue',
                   shift: true,
                   continuous: false,
+                  qrTracking: true,
                   venues: [],
                 ),
               ),
@@ -101,4 +109,49 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Barcode mode allows starting a shift with zero QR bottles and selects from shift template dropdown',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(SignedInAdmin.new),
+            stocktakeRepositoryProvider.overrideWithValue(
+              SetupRepository(
+                hasBottles: false,
+                templates: const [
+                  {
+                    'id': 'tpl-1',
+                    'venueId': 'venue',
+                    'name': 'Evening',
+                    'startTime': '16:00',
+                    'endTime': '23:30',
+                    'isActive': true,
+                    'sortOrder': 1,
+                  },
+                ],
+              ),
+            ),
+            monitoringAccessProvider.overrideWith(
+              (_) async => const MonitoringAccess(
+                plan: 'Shift',
+                venueId: 'venue',
+                shift: true,
+                continuous: false,
+                qrTracking: false,
+                venues: [],
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: ShiftsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Evening (16:00–23:30)'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      final button = find.widgetWithText(FilledButton, 'Start opening count');
+      expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    },
+  );
 }

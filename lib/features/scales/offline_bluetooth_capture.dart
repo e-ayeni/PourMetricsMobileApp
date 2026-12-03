@@ -30,9 +30,11 @@ class OfflineBluetoothCapture extends ChangeNotifier {
   bool _nativeStabilitySeen = false;
   String? placementId;
   String method = 'QrScan';
+  double accessoryOffsetG = 0;
   DateTime? _identifiedAt, _lockedAt;
   bool busy = false, paused = false, _disposed = false;
   String? error;
+  bool get qrTracking => context['qrTrackingEnabled'] != false;
   String get sessionId => context['sessionId'] as String;
   String get identifier => context['bluetoothIdentifier'] as String;
   DateTime get now => _clock().toUtc().add(
@@ -81,7 +83,7 @@ class OfflineBluetoothCapture extends ChangeNotifier {
 
   double? get quantity {
     if (_bottle == null || grams == null) return null;
-    final tare = (_bottle!['tareG'] as num).toDouble(),
+    final tare = (_bottle!['tareG'] as num).toDouble() + accessoryOffsetG,
         density = (_bottle!['density'] as num).toDouble(),
         capacity = (_bottle!['bottleVolumeMl'] as num).toDouble();
     if (!tare.isFinite ||
@@ -129,10 +131,14 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     if (latest == null || !_fresh(latest))
       return 'Waiting for a fresh scale reading. Wake the scale if needed.';
     if (latest.overloaded) return 'Scale overloaded. Remove the item.';
-    if (!hasPlacement) return 'Remove everything from scale, then scan bottle QR.';
+    if (!hasPlacement) {
+      return qrTracking
+          ? 'Remove everything from scale, then scan bottle QR.'
+          : 'Remove everything from scale, then scan bottle barcode.';
+    }
     if (_window.isEmpty && _locked == null) return 'Place bottle';
     if (quantity == null) {
-      final tare = (_bottle!['tareG'] as num).toDouble();
+      final tare = (_bottle!['tareG'] as num).toDouble() + accessoryOffsetG;
       if (grams! < tare - 2 * (_bottle!['density'] as num).toDouble()) {
         return 'Reading is below the saved empty-bottle weight (${tare.toStringAsFixed(1)} g). Check the bottle and calibration.';
       }
@@ -168,11 +174,94 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     if (pending != null) {
       _acceptedPayload = object(pending['payload']);
       placementId = _acceptedPayload!['commandId'] as String;
-      _bottle = objects(context['bottles'])
-          .where((b) => b['bottleId'] == _acceptedPayload!['bottleId'])
-          .firstOrNull;
+      if (qrTracking) {
+        _bottle = objects(context['bottles'])
+            .where((b) => b['bottleId'] == _acceptedPayload!['bottleId'])
+            .firstOrNull;
+      } else {
+        final prod = objects(context['products'])
+            .where((p) => p['productId'] == _acceptedPayload!['productId'])
+            .firstOrNull;
+        if (prod != null) {
+          _bottle = _productAsBottle(prod);
+          accessoryOffsetG =
+              (_acceptedPayload!['accessoryOffsetG'] as num?)?.toDouble() ?? 0;
+        }
+      }
     }
     _changed();
+  }
+
+  static Map<String, dynamic> _productAsBottle(Map<String, dynamic> product) => {
+    'bottleId': '00000000-0000-0000-0000-000000000000',
+    'productId': product['productId'],
+    'productName': product['name'],
+    'tag': (product['barcode'] as String?) ?? '',
+    'tareG': product['tareG'],
+    'density': product['density'],
+    'bottleVolumeMl': product['bottleVolumeMl'],
+  };
+
+  void beginProduct(
+    Map<String, dynamic> product, {
+    String identification = 'BarcodeScan',
+    double accessoryOffset = 0,
+  }) {
+    if (hasPlacement ||
+        busy ||
+        paused ||
+        !matchesScale ||
+        scale.lastReading?.platformEmpty != true) {
+      throw StateError(
+        'Remove all bottles and wait for a fresh empty-platform reading.',
+      );
+    }
+    if (!now.isBefore(DateTime.parse(context['expiresAt'] as String))) {
+      throw StateError('Reconnect to refresh this count before weighing.');
+    }
+    final tare = (product['tareG'] as num?)?.toDouble() ?? 0;
+    final density = (product['density'] as num?)?.toDouble() ?? 0;
+    if (tare <= 0 || density <= 0) {
+      throw StateError(
+        'Set empty bottle weight for ${product['name']} in Stock before weighing.',
+      );
+    }
+    _bottle = _productAsBottle(product);
+    accessoryOffsetG = accessoryOffset;
+    placementId = newStocktakeId();
+    method = identification;
+    _identifiedAt = now;
+    _before = _sample(scale.lastReading!, true);
+    _nativeStabilitySeen = _nativeStabilitySeen || scale.lastReading!.completed;
+    _locked = null;
+    _lockedAt = null;
+    _window.clear();
+    error = null;
+    _changed();
+  }
+
+  void beginByBarcode(String raw, {double accessoryOffset = 0}) {
+    final code = raw.trim();
+    final matches = objects(context['products']).where((p) {
+      final bc = (p['barcode'] as String?)?.trim();
+      if (bc == null || bc.isEmpty) return false;
+      if (bc == code) return true;
+      if (code.length == 12 && bc == '0$code') return true;
+      if (code.length == 13 && code.startsWith('0') && bc == code.substring(1)) {
+        return true;
+      }
+      return false;
+    }).toList();
+    if (matches.isEmpty) {
+      throw StateError(
+        'Barcode $code is not linked to an active product. Add it in Stock or tap Pick product.',
+      );
+    }
+    beginProduct(
+      matches.first,
+      identification: 'BarcodeScan',
+      accessoryOffset: accessoryOffset,
+    );
   }
 
   void begin(String raw, {String identification = 'QrScan'}) {
@@ -289,18 +378,24 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     _changed();
     try {
       final rows = await sync.commands(sessionId);
-      final prior = rows
-          .where(
-            (r) =>
-                r['payload']['bottleId'] == acceptedBottle['bottleId'] &&
-                r['payload']['contextToken'] == context['token'] &&
-                r['status'] != 'discarded',
-          )
-          .lastOrNull;
+      final prior = qrTracking
+          ? rows
+                .where(
+                  (r) =>
+                      r['payload']['bottleId'] == acceptedBottle['bottleId'] &&
+                      r['payload']['contextToken'] == context['token'] &&
+                      r['status'] != 'discarded',
+                )
+                .lastOrNull
+          : null;
       final payload = <String, dynamic>{
         'commandId': acceptedId,
         'contextToken': context['token'],
         'bottleId': acceptedBottle['bottleId'],
+        if (!qrTracking) 'productId': acceptedBottle['productId'],
+        if (!qrTracking) 'productName': acceptedBottle['productName'],
+        if (!qrTracking && accessoryOffsetG > 0)
+          'accessoryOffsetG': accessoryOffsetG,
         'previousCommandId': prior?['payload']['commandId'],
         'identificationMethod': acceptedMethod,
         'identifiedAt': identifiedAt,
@@ -353,6 +448,7 @@ class OfflineBluetoothCapture extends ChangeNotifier {
   void _clear() {
     placementId = null;
     _bottle = null;
+    accessoryOffsetG = 0;
     _acceptedPayload = null;
     _before = null;
     _locked = null;

@@ -10,9 +10,36 @@ import '../providers/monitoring_provider.dart';
 
 const _shiftsHelpPoints = [
   'A shift runs in three steps: Opening count, service, and Closing count.',
-  'Before starting, receive bottles in Stock and make sure they are assigned to the stock area you are counting.',
-  'During a count, zero the empty scale, scan a bottle QR, place the bottle, wait for the vibration, and tap Accept & Next.',
+  'Pick your shift from the venue schedule (or enter a custom shift name if needed).',
+  'During a count, zero the empty scale, scan a bottle, place it on the scale, wait for the vibration, and tap Accept & Next.',
 ];
+
+const _customShiftValue = '__custom__';
+
+String? _pickCurrentTemplate(List<Map<String, dynamic>> templates) {
+  if (templates.isEmpty) return null;
+  final now = DateTime.now();
+  final nowMinutes = now.hour * 60 + now.minute;
+  int? parseMinutes(String? value) {
+    if (value == null) return null;
+    final parts = value.split(':');
+    if (parts.length < 2) return null;
+    final h = int.tryParse(parts[0]), m = int.tryParse(parts[1]);
+    if (h == null || m == null) return null;
+    return h * 60 + m;
+  }
+
+  for (final t in templates) {
+    final start = parseMinutes(t['startTime'] as String?);
+    final end = parseMinutes(t['endTime'] as String?);
+    if (start == null || end == null) continue;
+    final matches = start <= end
+        ? (nowMinutes >= start && nowMinutes < end)
+        : (nowMinutes >= start || nowMinutes < end);
+    if (matches) return t['id'] as String?;
+  }
+  return templates.first['id'] as String?;
+}
 
 class ShiftsScreen extends ConsumerStatefulWidget {
   const ShiftsScreen({super.key});
@@ -24,8 +51,9 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
   List<Map<String, dynamic>> _shifts = [],
       _locations = [],
       _devices = [],
-      _bottles = [];
-  String? _loadedVenue, _location, _device, _error;
+      _bottles = [],
+      _templates = [];
+  String? _loadedVenue, _location, _device, _selectedTemplate, _error;
   bool _loading = false, _busy = false, _simulator = false;
   final _name = TextEditingController();
 
@@ -49,6 +77,9 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
       .where((b) => b['stockLocationId'] == _location && b['isRetired'] != true)
       .length;
 
+  bool get _usingCustomName =>
+      _templates.isEmpty || _selectedTemplate == _customShiftValue;
+
   Future<void> _load(String venue) async {
     if (_loading) return;
     setState(() {
@@ -61,6 +92,10 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
           shifts = await repo.shifts(venue),
           devices = await repo.devices(venue),
           bottles = await repo.bottles(venue);
+      List<Map<String, dynamic>> templates = [];
+      try {
+        templates = await repo.shiftTemplates(venue);
+      } catch (_) {}
       var simulator = false;
       if (kDebugMode) {
         try {
@@ -74,11 +109,23 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
         _locations = locations;
         _shifts = shifts;
         _bottles = bottles;
+        _templates = templates;
         _devices = devices
             .where((d) => d['kind'] == 'Station' && d['isActive'] != false)
             .toList();
         _location = locations.firstOrNull?['id'] as String?;
         _device = _devices.firstOrNull?['id'] as String?;
+        if (templates.isNotEmpty) {
+          final validExisting =
+              _selectedTemplate != null &&
+              (_selectedTemplate == _customShiftValue ||
+                  templates.any((t) => t['id'] == _selectedTemplate));
+          if (!validExisting) {
+            _selectedTemplate = _pickCurrentTemplate(templates);
+          }
+        } else {
+          _selectedTemplate = _customShiftValue;
+        }
       });
     } catch (e) {
       if (mounted) setState(() => _error = stocktakeError(e));
@@ -103,12 +150,14 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
     }
   }
 
-  Future<void> _start() async {
+  Future<void> _start(bool qrTracking) async {
+    final templateId = _usingCustomName ? null : _selectedTemplate;
+    final shiftName = _usingCustomName ? _name.text.trim() : '';
     if (_busy ||
         _location == null ||
         _device == null ||
-        _name.text.trim().isEmpty ||
-        _bottleCount == 0) {
+        (templateId == null && shiftName.isEmpty) ||
+        (qrTracking && _bottleCount == 0)) {
       return;
     }
     setState(() {
@@ -118,7 +167,12 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
     try {
       final id = await ref
           .read(stocktakeRepositoryProvider)
-          .start(_location!, _device!, _name.text.trim());
+          .start(
+            _location!,
+            _device!,
+            shiftName,
+            shiftTemplateId: templateId,
+          );
       if (mounted) {
         await context.push('/shifts/$id');
         if (mounted && _loadedVenue != null) await _load(_loadedVenue!);
@@ -174,7 +228,7 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                 ),
               const PopupMenuItem(
                 value: 'stock',
-                child: Text('Prepare bottles in Stock'),
+                child: Text('Prepare stock & calibration'),
               ),
               if (_simulator && _devices.isEmpty && current?.venueId != null)
                 const PopupMenuItem(
@@ -200,6 +254,14 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
               ),
             );
           }
+          final qrTracking = a.qrTracking;
+          final readyToStart =
+              !_busy &&
+              ref.can('counts.perform') &&
+              _device != null &&
+              _location != null &&
+              (!_usingCustomName || _name.text.trim().isNotEmpty) &&
+              (!qrTracking || _bottleCount > 0);
           return RefreshIndicator(
             onRefresh: () async {
               if (a.venueId != null) await _load(a.venueId!);
@@ -303,37 +365,69 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                   : (v) => setState(() => _device = v),
                             ),
                           const SizedBox(height: 12),
-                          if (_bottleCount == 0)
-                            InlineErrorBanner(
-                              message:
-                                  'No bottles in this stock area. Receive bottles in Stock before starting.',
-                              actionLabel: 'Open Stock',
-                              onAction: () => context.go('/inventory'),
-                            )
-                          else
+                          if (qrTracking) ...[
+                            if (_bottleCount == 0)
+                              InlineErrorBanner(
+                                message:
+                                    'No bottles in this stock area. Receive bottles in Stock before starting.',
+                                actionLabel: 'Open Stock',
+                                onAction: () => context.go('/inventory'),
+                              )
+                            else
+                              Text(
+                                '$_bottleCount bottles ready in this area.',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                          ] else
                             Text(
-                              '$_bottleCount bottles ready in this area.',
+                              'Barcode mode · scan bottles as you count.',
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
                           const SizedBox(height: 12),
-                          TextField(
-                            controller: _name,
-                            decoration: const InputDecoration(
-                              labelText: 'Shift name',
+                          if (_templates.isNotEmpty) ...[
+                            DropdownButtonFormField<String>(
+                              key: ValueKey('shift-tpl-$_selectedTemplate'),
+                              initialValue: _selectedTemplate,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Shift',
+                              ),
+                              items: [
+                                ..._templates.map(
+                                  (t) => DropdownMenuItem(
+                                    value: t['id'] as String,
+                                    child: Text(
+                                      '${t['name']} (${t['startTime']}–${t['endTime']})',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                                const DropdownMenuItem(
+                                  value: _customShiftValue,
+                                  child: Text('Custom shift…'),
+                                ),
+                              ],
+                              onChanged: _busy
+                                  ? null
+                                  : (v) =>
+                                        setState(() => _selectedTemplate = v),
                             ),
-                            maxLength: 100,
-                          ),
-                          const SizedBox(height: 4),
+                            const SizedBox(height: 12),
+                          ],
+                          if (_usingCustomName) ...[
+                            TextField(
+                              controller: _name,
+                              decoration: const InputDecoration(
+                                labelText: 'Shift name',
+                              ),
+                              maxLength: 100,
+                            ),
+                            const SizedBox(height: 4),
+                          ],
                           FilledButton(
-                            onPressed:
-                                _busy ||
-                                    !ref.can('counts.perform') ||
-                                    _device == null ||
-                                    _location == null ||
-                                    _name.text.trim().isEmpty ||
-                                    _bottleCount == 0
-                                ? null
-                                : _start,
+                            onPressed: readyToStart
+                                ? () => _start(qrTracking)
+                                : null,
                             child: const Text('Start opening count'),
                           ),
                         ],
@@ -353,11 +447,15 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                         'No shifts yet. Start an opening count above.',
                       ),
                     ),
-                  ..._shifts.map(
-                    (s) => Card(
+                  ..._shifts.map((s) {
+                    final start = s['scheduledStartTime'] as String?;
+                    final end = s['scheduledEndTime'] as String?;
+                    final schedule =
+                        start != null && end != null ? '$start–$end · ' : '';
+                    return Card(
                       child: ListTile(
                         title: Text(s['name'] as String),
-                        subtitle: Text(s['status'] as String),
+                        subtitle: Text('$schedule${s['status']}'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () async {
                           await context.push('/shifts/${s['id']}');
@@ -366,8 +464,8 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                           }
                         },
                       ),
-                    ),
-                  ),
+                    );
+                  }),
                 ],
               ],
             ),

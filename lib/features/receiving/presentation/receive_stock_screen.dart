@@ -43,8 +43,12 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
   List<Map<String, dynamic>> _deliveries = [];
   String? _delivery;
   String? _venue, _venueName, _user, _location, _barcode, _manualReason, _error;
-  bool _loading = true, _busy = false, _allowed = false;
+  bool _loading = true, _busy = false, _allowed = false, _qrTracking = true;
+  int _quantity = 1;
   ReceivingRepository get _repo => ref.read(receivingRepositoryProvider);
+
+  int get _totalBottles =>
+      _lines.fold(0, (sum, l) => sum + ((l['quantity'] as int?) ?? 1));
 
   @override
   void initState() {
@@ -81,6 +85,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
         _venue = venue;
         _user = userId;
         _allowed = permission['canReceive'] == true;
+        _qrTracking = permission['qrTracking'] != false;
         _venueName =
             access!.venues.where((v) => v['id'] == venue).firstOrNull?['name']
                 as String?;
@@ -213,6 +218,32 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
     });
   }
 
+  void _addProductQuantity() {
+    if (_product == null || _quantity < 1) return;
+    final productId = _product!['id'];
+    final existingIdx = _lines.indexWhere(
+      (l) => l['productId'] == productId && l['qrCode'] == null,
+    );
+    setState(() {
+      if (existingIdx >= 0) {
+        final existing = _lines[existingIdx];
+        existing['quantity'] = ((existing['quantity'] as int?) ?? 1) + _quantity;
+      } else {
+        _lines.add({
+          'productId': productId,
+          'productName': _product!['name'],
+          'bottleVolumeMl': _product!['bottleVolumeMl'],
+          'qrCode': null,
+          'quantity': _quantity,
+          'manufacturerBarcode': _barcode,
+          'manualSelectionReason': _manualReason,
+        });
+      }
+      _quantity = 1;
+      _error = null;
+    });
+  }
+
   Future<void> _addSticker() async {
     final scanned = await _scan(qr: true);
     if (scanned == null || !mounted) return;
@@ -295,6 +326,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                 (l) => {
                   'productId': l['productId'],
                   'qrCode': l['qrCode'],
+                  if (!_qrTracking) 'quantity': (l['quantity'] as int?) ?? 1,
                   'manufacturerBarcode': l['manufacturerBarcode'],
                   'manualSelectionReason': l['manualSelectionReason'],
                 },
@@ -310,8 +342,12 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
           ),
           content: Text(
             exception
-                ? 'These ${_lines.length} bottles will NOT enter usable stock. Their QR labels will be reserved until another authorised person approves or rejects this request.'
-                : '${_lines.length} sealed bottles will be checked against the approved delivery. Confirm the product sizes, stickers, and destination.',
+                ? (_qrTracking
+                      ? 'These $_totalBottles bottles will NOT enter usable stock. Their QR labels will be reserved until another authorised person approves or rejects this request.'
+                      : 'These $_totalBottles bottles will NOT enter usable stock until another authorised person approves or rejects this request.')
+                : (_qrTracking
+                      ? '$_totalBottles sealed bottles will be checked against the approved delivery. Confirm the product sizes, stickers, and destination.'
+                      : '$_totalBottles sealed bottles will be checked against the approved delivery. Confirm the product sizes, quantities, and destination.'),
           ),
           actions: [
             TextButton(
@@ -639,20 +675,62 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text('Attach and scan one QR sticker per bottle.'),
-                      const SizedBox(height: 8),
-                      FilledButton.icon(
-                        onPressed: _busy || _lines.length >= 200
-                            ? null
-                            : _addSticker,
-                        icon: const Icon(Icons.qr_code_scanner),
-                        label: const Text('Scan bottle QR'),
-                      ),
+                      if (_qrTracking) ...[
+                        const Text('Attach and scan one QR sticker per bottle.'),
+                        const SizedBox(height: 8),
+                        FilledButton.icon(
+                          onPressed: _busy || _lines.length >= 200
+                              ? null
+                              : _addSticker,
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: const Text('Scan bottle QR'),
+                        ),
+                      ] else ...[
+                        const Text('Enter sealed bottle quantity to add.'),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            IconButton.outlined(
+                              tooltip: 'Decrease quantity',
+                              onPressed: _busy || _quantity <= 1
+                                  ? null
+                                  : () => setState(() => _quantity--),
+                              icon: const Icon(Icons.remove),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Text(
+                                '$_quantity',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            ),
+                            IconButton.outlined(
+                              tooltip: 'Increase quantity',
+                              onPressed: _busy || _quantity >= 1000
+                                  ? null
+                                  : () => setState(() => _quantity++),
+                              icon: const Icon(Icons.add),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _busy ? null : _addProductQuantity,
+                                icon: const Icon(Icons.add_shopping_cart),
+                                label: const Text('Add to receipt'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                     if (_lines.isNotEmpty) ...[
                       const SizedBox(height: 20),
                       Text(
-                        'Scanned bottles (${_lines.length}/200)',
+                        _qrTracking
+                            ? 'Scanned bottles (${_lines.length}/200)'
+                            : 'Bottles to receive ($_totalBottles)',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 6),
@@ -660,14 +738,17 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                         (l) => Card(
                           child: ListTile(
                             title: Text(
-                              '${l['productName']} · ${l['bottleVolumeMl']} ml',
+                              '${l['productName']} · ${l['bottleVolumeMl']} ml${!_qrTracking ? ' × ${(l['quantity'] as int?) ?? 1}' : ''}',
                             ),
                             onTap: () => showDetailsDialog(
                               context,
                               title: l['productName'] as String,
                               details: [
                                 ('Bottle size', '${l['bottleVolumeMl']} ml'),
-                                ('Bottle QR', '${l['qrCode']}'),
+                                if (_qrTracking && l['qrCode'] != null)
+                                  ('Bottle QR', '${l['qrCode']}'),
+                                if (!_qrTracking)
+                                  ('Quantity', '${(l['quantity'] as int?) ?? 1}'),
                                 if (l['manufacturerBarcode'] != null)
                                   ('Barcode', '${l['manufacturerBarcode']}'),
                                 if (l['manualSelectionReason'] != null)

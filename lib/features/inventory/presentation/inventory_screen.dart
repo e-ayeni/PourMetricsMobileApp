@@ -576,15 +576,9 @@ class _ProductTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              CircleAvatar(
-                backgroundColor: AppColors.primaryLight,
-                child: Text(
-                  name.isNotEmpty ? name[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              _ProductThumbnail(
+                imageUrl: data['imageUrl'] as String?,
+                name: name,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -665,6 +659,47 @@ class _FilterBar<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ProductThumbnail extends StatelessWidget {
+  const _ProductThumbnail({required this.imageUrl, required this.name});
+
+  final String? imageUrl;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl?.trim();
+    final hasImage =
+        url != null && url.isNotEmpty && url.toLowerCase().startsWith('https://');
+    if (hasImage) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 44,
+          height: 44,
+          color: AppColors.primaryLight,
+          child: Image.network(
+            url,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => _fallback(),
+          ),
+        ),
+      );
+    }
+    return _fallback();
+  }
+
+  Widget _fallback() => CircleAvatar(
+    backgroundColor: AppColors.primaryLight,
+    child: Text(
+      name.isNotEmpty ? name[0].toUpperCase() : '?',
+      style: const TextStyle(
+        color: AppColors.primaryDark,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 class _StatusChip extends StatelessWidget {
