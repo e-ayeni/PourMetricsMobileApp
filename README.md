@@ -46,3 +46,15 @@ flutter build apk --release --dart-define=API_BASE_URL=https://api.pourmetrics.u
 
 Output: `build/app/outputs/flutter-apk/app-release.apk`. The existing test signing configuration
 is retained for upgrades; a dedicated production signing key is still required for store release.
+
+
+### Product stock workflow updates
+
+Barcode-only venues show the product list; QR and continuous-monitoring venues also
+retain a Bottles tab. Product configuration and stock movement controls respect staff
+permissions. Opening product checklists can carry forward the last closing count and
+later accepted receipts, while quantities remain unmeasured until staff count them.
+A prepared offline count grant owns its counting mode, even if business settings change;
+accepted evidence stays attached to the original grant until reconciliation.
+Catalogue reference weights are labelled as references, with calculated full weights;
+Bluetooth measurement remains available for actual empty/full calibration.

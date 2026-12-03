@@ -34,6 +34,7 @@ class OfflineBluetoothCapture extends ChangeNotifier {
   DateTime? _identifiedAt, _lockedAt;
   bool busy = false, paused = false, _disposed = false;
   String? error;
+  // The prepared grant owns the mode, including legacy QR grants queued offline.
   bool get qrTracking => context['qrTrackingEnabled'] != false;
   String get sessionId => context['sessionId'] as String;
   String get identifier => context['bluetoothIdentifier'] as String;
@@ -128,8 +129,9 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       return 'Count preparation expired. Reconnect and refresh the count.';
     }
     final latest = scale.lastReading;
-    if (latest == null || !_fresh(latest))
+    if (latest == null || !_fresh(latest)) {
       return 'Waiting for a fresh scale reading. Wake the scale if needed.';
+    }
     if (latest.overloaded) return 'Scale overloaded. Remove the item.';
     if (!hasPlacement) {
       return qrTracking
@@ -145,8 +147,9 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       return 'Reading is outside this bottle’s calibrated range. Check the bottle and calibration.';
     }
     if (canAccept) return 'Ready to accept';
-    if (_nativeStabilitySeen || _window.length < 4 || !stable)
+    if (_nativeStabilitySeen || _window.length < 4 || !stable) {
       return 'Hold bottle still';
+    }
     return 'Waiting for a fresh scale reading.';
   }
 
@@ -192,15 +195,16 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     _changed();
   }
 
-  static Map<String, dynamic> _productAsBottle(Map<String, dynamic> product) => {
-    'bottleId': '00000000-0000-0000-0000-000000000000',
-    'productId': product['productId'],
-    'productName': product['name'],
-    'tag': (product['barcode'] as String?) ?? '',
-    'tareG': product['tareG'],
-    'density': product['density'],
-    'bottleVolumeMl': product['bottleVolumeMl'],
-  };
+  static Map<String, dynamic> _productAsBottle(Map<String, dynamic> product) =>
+      {
+        'bottleId': '00000000-0000-0000-0000-000000000000',
+        'productId': product['productId'],
+        'productName': product['name'],
+        'tag': (product['barcode'] as String?) ?? '',
+        'tareG': product['tareG'],
+        'density': product['density'],
+        'bottleVolumeMl': product['bottleVolumeMl'],
+      };
 
   void beginProduct(
     Map<String, dynamic> product, {
@@ -247,7 +251,9 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       if (bc == null || bc.isEmpty) return false;
       if (bc == code) return true;
       if (code.length == 12 && bc == '0$code') return true;
-      if (code.length == 13 && code.startsWith('0') && bc == code.substring(1)) {
+      if (code.length == 13 &&
+          code.startsWith('0') &&
+          bc == code.substring(1)) {
         return true;
       }
       return false;

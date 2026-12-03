@@ -17,11 +17,13 @@ bool transientCountError(Object error) =>
 String? offlineActorScope(String baseUrl, String? token) {
   if (token == null) return null;
   try {
-    final claims = jsonDecode(
-      utf8.decode(
-        base64Url.decode(base64Url.normalize(token.split('.')[1])),
-      ),
-    ) as Map;
+    final claims =
+        jsonDecode(
+              utf8.decode(
+                base64Url.decode(base64Url.normalize(token.split('.')[1])),
+              ),
+            )
+            as Map;
     if (claims['sub'] == null || claims['orgId'] == null) return null;
     return base64Url.encode(
       utf8.encode(
@@ -96,35 +98,37 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
         .toList();
   }
 
-  Future<bool> hasUnsettled(String session) async => (await commands(session))
-      .any((r) => !['synced', 'discarded'].contains(r['status']));
+  Future<bool> hasUnsettled(String session) async => (await commands(
+    session,
+  )).any((r) => !['synced', 'discarded'].contains(r['status']));
   Future<void> saveAccepted(
-          String session, Map<String, dynamic> payload, double quantityMl,
-          {String? expectedOwner}) =>
-      _serial(() async {
-        final scope = await _scope();
-        if (expectedOwner != null && expectedOwner != scope) {
-          throw StateError('The operator changed. Reopen this count.');
-        }
-        final s = await _state(scope);
-        final rows = List<dynamic>.from(s['commands'] as List);
-        if (rows
-            .any((r) => r['payload']['commandId'] == payload['commandId'])) {
-          return;
-        }
-        rows.add({
-          'sessionId': session,
-          'payload': payload,
-          'quantityMl': quantityMl,
-          'status': 'awaitingRemoval',
-        });
-        s['commands'] = rows;
-        await store.write(
-          'count-queue:$scope',
-          s,
-        ); // Acceptance becomes visible only after this commit.
-        _changed();
-      });
+    String session,
+    Map<String, dynamic> payload,
+    double quantityMl, {
+    String? expectedOwner,
+  }) => _serial(() async {
+    final scope = await _scope();
+    if (expectedOwner != null && expectedOwner != scope) {
+      throw StateError('The operator changed. Reopen this count.');
+    }
+    final s = await _state(scope);
+    final rows = List<dynamic>.from(s['commands'] as List);
+    if (rows.any((r) => r['payload']['commandId'] == payload['commandId'])) {
+      return;
+    }
+    rows.add({
+      'sessionId': session,
+      'payload': payload,
+      'quantityMl': quantityMl,
+      'status': 'awaitingRemoval',
+    });
+    s['commands'] = rows;
+    await store.write(
+      'count-queue:$scope',
+      s,
+    ); // Acceptance becomes visible only after this commit.
+    _changed();
+  });
   Future<void> removed(String command, Map<String, dynamic> sample) =>
       _serial(() async {
         final scope = await _scope();
@@ -222,9 +226,9 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
           final body = e is DioException ? e.response?.data : null;
           issue = body is Map
               ? (body['title'] ??
-                      body['detail'] ??
-                      'This reading needs review.')
-                  .toString()
+                        body['detail'] ??
+                        'This reading needs review.')
+                    .toString()
               : 'This reading needs review before the count can be finalised.';
         }
         await _serial(() async {
@@ -257,12 +261,16 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
       return cached is Map ? {...cached, '_countOfflineCache': true} : cached;
     }
     final cancel = CancelToken();
-    final timeout = Timer(const Duration(seconds: 3),
-        () => cancel.cancel('Cache refresh timed out'));
+    final timeout = Timer(
+      const Duration(seconds: 3),
+      () => cancel.cancel('Cache refresh timed out'),
+    );
     try {
-      final data =
-          (await dio.get(path, queryParameters: query, cancelToken: cancel))
-              .data;
+      final data = (await dio.get(
+        path,
+        queryParameters: query,
+        cancelToken: cancel,
+      )).data;
       await store.write(key, data);
       _retryReadsAfter = null;
       return data;
@@ -277,17 +285,30 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<Map<String, dynamic>> prepare(String session,
-      {bool refresh = false}) async {
+  Future<Map<String, dynamic>> prepare(
+    String session, {
+    bool refresh = false,
+    bool? expectedQrTracking,
+  }) async {
     final scope = await _scope(), key = 'count-context:$scope:$session';
     // Preserve the grant/base revisions while any accepted command still awaits reconciliation.
     final cached = await store.read(key);
-    if (cached != null &&
+    final cachedMap = cached is Map ? Map<String, dynamic>.from(cached) : null;
+    final schemaStale =
+        cachedMap != null &&
+        (!cachedMap.containsKey('qrTrackingEnabled') ||
+            (expectedQrTracking != null &&
+                cachedMap['qrTrackingEnabled'] != expectedQrTracking) ||
+            (cachedMap['qrTrackingEnabled'] == false &&
+                cachedMap['products'] == null));
+    if (cachedMap != null &&
         (await hasUnsettled(session) ||
             (!refresh &&
+                !schemaStale &&
                 DateTime.now().toUtc().isBefore(
-                    DateTime.parse(cached['expiresAt'] as String))))) {
-      return Map<String, dynamic>.from(cached as Map);
+                  DateTime.parse(cachedMap['expiresAt'] as String),
+                )))) {
+      return cachedMap;
     }
     try {
       final result = Map<String, dynamic>.from(
@@ -312,9 +333,11 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
     );
     for (final session in copy['sessions'] as List) {
       final rows = await commands(session['id'] as String);
-      for (final command in rows.where((r) =>
-          r['status'] != 'discarded' &&
-          (copy['_countOfflineCache'] == true || r['status'] != 'synced'))) {
+      for (final command in rows.where(
+        (r) =>
+            r['status'] != 'discarded' &&
+            (copy['_countOfflineCache'] == true || r['status'] != 'synced'),
+      )) {
         final payload = command['payload'] as Map;
         final isProductMode =
             payload['productId'] != null &&
@@ -342,7 +365,8 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
               'quantityMl': command['quantityMl'],
               'source': 'MobileBluetoothOffline',
               'entryKind': 'WeighedBottle',
-              'unitSequence': entries
+              'unitSequence':
+                  entries
                       .where(
                         (e) =>
                             e['productId'] == payload['productId'] &&
