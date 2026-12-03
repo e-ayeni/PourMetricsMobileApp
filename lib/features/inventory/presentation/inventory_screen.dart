@@ -4,11 +4,12 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/utils/money.dart';
-import '../../../core/widgets/bottle_fill_widget.dart';
 import '../../../core/widgets/error_view.dart';
+import '../../../core/widgets/bottle_fill_widget.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
 import '../../auth/providers/permissions_provider.dart';
 import '../../receiving/data/receiving_repository.dart';
+import '../../stocktaking/providers/monitoring_provider.dart';
 import '../providers/inventory_provider.dart';
 
 enum _BottleFilter { all, stockroom, bar, onCoaster, low }
@@ -22,28 +23,16 @@ class InventoryScreen extends ConsumerStatefulWidget {
   ConsumerState<InventoryScreen> createState() => _InventoryScreenState();
 }
 
-class _InventoryScreenState extends ConsumerState<InventoryScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   _BottleFilter _bottleFilter = _BottleFilter.all;
   _ProductFilter _productFilter = _ProductFilter.all;
 
   @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this)
-      ..addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final receiving = ref.watch(receivingAccessProvider).valueOrNull;
+    final access = ref.watch(monitoringAccessProvider).valueOrNull;
+    final qrTracking = access?.qrTracking == true;
+    final continuous = access?.continuous == true;
     final canReceive =
         receiving?['canReceive'] == true && ref.can('stock.receive');
     final canControls = [
@@ -52,94 +41,104 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen>
       'deliveries.manage',
       'deliveries.approve',
       'receiving.exceptions.approve',
-      'qr.view',
-      'qr.issue',
-      'qr.print',
+      if (qrTracking) ...['qr.view', 'qr.issue', 'qr.print'],
     ].any(ref.can);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Stock'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh stock',
-            onPressed: () {
-              ref.invalidate(receivingAccessProvider);
-              ref.read(bottlesListProvider.notifier).refresh();
-              ref.read(productsListProvider.notifier).refresh();
-            },
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Stock tools',
-            onSelected: (route) => context.push(route),
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: '/inventory/catalogue',
-                child: Text('Find liquor'),
+    final tracked = qrTracking || continuous;
+    final products = _ProductsBody(
+      filter: _productFilter,
+      onFilterChanged: (filter) => setState(() => _productFilter = filter),
+    );
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Stock'),
+          bottom: tracked
+              ? const TabBar(
+                  tabs: [
+                    Tab(text: 'Products'),
+                    Tab(text: 'Bottles'),
+                  ],
+                )
+              : null,
+          actions: [
+            if (ref.can('inventory.configure'))
+              TextButton.icon(
+                onPressed: () => context.push('/inventory/catalogue'),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add product'),
               ),
-              if (canControls)
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh stock',
+              onPressed: () {
+                ref.invalidate(receivingAccessProvider);
+                if (tracked) ref.read(bottlesListProvider.notifier).refresh();
+                ref.read(productsListProvider.notifier).refresh();
+              },
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Stock tools',
+              onSelected: (route) => context.push(route),
+              itemBuilder: (_) => [
                 const PopupMenuItem(
-                  value: '/inventory/stock-controls',
-                  child: Text('Deliveries & QR labels'),
+                  value: '/inventory/catalogue',
+                  child: Text('Liquor catalogue'),
                 ),
-              if (ref.can('tare.measure'))
-                const PopupMenuItem(
-                  value: '/inventory/empty-bottle-weight',
-                  child: Text('Empty bottle weight'),
-                ),
-              if (ref.can('stock.move') || ref.can('venues.manage'))
-                const PopupMenuItem(
-                  value: '/inventory/stock-areas',
-                  child: Text('Stock areas'),
-                ),
-              if (ref.can('labels.manage'))
-                const PopupMenuItem(
-                  value: '/inventory/rfid-tags',
-                  child: Text('RFID tags'),
-                ),
-              if (receiving?['canManagePermissions'] == true)
-                const PopupMenuItem(
-                  value: '/inventory/receiving-permissions',
-                  child: Text('Receiving access'),
-                ),
-            ],
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Bottles'),
-            Tab(text: 'Products'),
+                if (canControls)
+                  PopupMenuItem(
+                    value: '/inventory/stock-controls',
+                    child: Text(
+                      qrTracking ? 'Deliveries & QR labels' : 'Deliveries',
+                    ),
+                  ),
+                if (ref.can('tare.measure'))
+                  const PopupMenuItem(
+                    value: '/inventory/empty-bottle-weight',
+                    child: Text('Empty bottle weight'),
+                  ),
+                if (ref.can('stock.move') || ref.can('venues.manage'))
+                  const PopupMenuItem(
+                    value: '/inventory/stock-areas',
+                    child: Text('Stock areas'),
+                  ),
+                if ((qrTracking || continuous) && ref.can('labels.manage'))
+                  const PopupMenuItem(
+                    value: '/inventory/rfid-tags',
+                    child: Text('RFID tags'),
+                  ),
+                if (receiving?['canManagePermissions'] == true)
+                  const PopupMenuItem(
+                    value: '/inventory/receiving-permissions',
+                    child: Text('Receiving access'),
+                  ),
+              ],
+            ),
           ],
-          labelColor: AppColors.primaryDark,
-          indicatorColor: AppColors.primaryDark,
-          unselectedLabelColor: AppColors.textMuted,
         ),
-      ),
-      floatingActionButton: canReceive
-          ? FloatingActionButton.extended(
-              onPressed: () => context.push('/inventory/receive-stock'),
-              backgroundColor: AppColors.primaryDark,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_box_outlined),
-              label: const Text('Receive stock'),
-            )
-          : null,
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _BottlesTab(
-            filter: _bottleFilter,
-            canReceive: canReceive,
-            onFilterChanged: (filter) => setState(() => _bottleFilter = filter),
-          ),
-          _ProductsTab(
-            filter: _productFilter,
-            onFilterChanged: (filter) =>
-                setState(() => _productFilter = filter),
-          ),
-        ],
+        floatingActionButton: canReceive
+            ? FloatingActionButton.extended(
+                onPressed: () => context.push('/inventory/receive-stock'),
+                backgroundColor: AppColors.primaryDark,
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.add_box_outlined),
+                label: const Text('Receive stock'),
+              )
+            : null,
+        body: tracked
+            ? TabBarView(
+                children: [
+                  products,
+                  _BottlesTab(
+                    filter: _bottleFilter,
+                    onFilterChanged: (filter) =>
+                        setState(() => _bottleFilter = filter),
+                    canReceive: canReceive,
+                  ),
+                ],
+              )
+            : products,
       ),
     );
   }
@@ -277,7 +276,7 @@ class _BottleTile extends ConsumerWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => context.push('/inventory/bottle/$id'),
-        onLongPress: isRetired
+        onLongPress: isRetired || !ref.can('stock.move')
             ? null
             : () => _showMovementSheet(context, ref, id, location, coaster),
         child: Padding(
@@ -460,8 +459,8 @@ class _LocationBadge extends StatelessWidget {
   }
 }
 
-class _ProductsTab extends ConsumerWidget {
-  const _ProductsTab({required this.filter, required this.onFilterChanged});
+class _ProductsBody extends ConsumerWidget {
+  const _ProductsBody({required this.filter, required this.onFilterChanged});
 
   final _ProductFilter filter;
   final ValueChanged<_ProductFilter> onFilterChanged;
@@ -505,10 +504,11 @@ class _ProductsTab extends ConsumerWidget {
                                 style: AppTextStyles.body,
                               ),
                               const SizedBox(height: 12),
-                              OutlinedButton(
+                              FilledButton.icon(
                                 onPressed: () =>
                                     context.push('/inventory/catalogue'),
-                                child: const Text('Find liquor'),
+                                icon: const Icon(Icons.search),
+                                label: const Text('Browse liquor catalogue'),
                               ),
                             ],
                           ),
@@ -671,7 +671,9 @@ class _ProductThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = imageUrl?.trim();
     final hasImage =
-        url != null && url.isNotEmpty && url.toLowerCase().startsWith('https://');
+        url != null &&
+        url.isNotEmpty &&
+        url.toLowerCase().startsWith('https://');
     if (hasImage) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(10),

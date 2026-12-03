@@ -53,6 +53,7 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
       _devices = [],
       _bottles = [],
       _templates = [];
+  Map<String, dynamic>? _expected;
   String? _loadedVenue, _location, _device, _selectedTemplate, _error;
   bool _loading = false, _busy = false, _simulator = false;
   final _name = TextEditingController();
@@ -96,6 +97,13 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
       try {
         templates = await repo.shiftTemplates(venue);
       } catch (_) {}
+      final firstLocation = locations.firstOrNull?['id'] as String?;
+      Map<String, dynamic>? expected;
+      if (firstLocation != null) {
+        try {
+          expected = await repo.expectedStock(firstLocation);
+        } catch (_) {}
+      }
       var simulator = false;
       if (kDebugMode) {
         try {
@@ -110,10 +118,11 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
         _shifts = shifts;
         _bottles = bottles;
         _templates = templates;
+        _expected = expected;
         _devices = devices
             .where((d) => d['kind'] == 'Station' && d['isActive'] != false)
             .toList();
-        _location = locations.firstOrNull?['id'] as String?;
+        _location = firstLocation;
         _device = _devices.firstOrNull?['id'] as String?;
         if (templates.isNotEmpty) {
           final validExisting =
@@ -324,7 +333,22 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                 .toList(),
                             onChanged: _busy
                                 ? null
-                                : (v) => setState(() => _location = v),
+                                : (v) async {
+                                    setState(() {
+                                      _location = v;
+                                      _expected = null;
+                                    });
+                                    if (v != null) {
+                                      try {
+                                        final exp = await ref
+                                            .read(stocktakeRepositoryProvider)
+                                            .expectedStock(v);
+                                        if (mounted && _location == v) {
+                                          setState(() => _expected = exp);
+                                        }
+                                      } catch (_) {}
+                                    }
+                                  },
                           ),
                           const SizedBox(height: 12),
                           if (_devices.isEmpty)
@@ -378,11 +402,31 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                 '$_bottleCount bottles ready in this area.',
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
-                          ] else
-                            Text(
-                              'Barcode mode · scan bottles as you count.',
-                              style: Theme.of(context).textTheme.bodyMedium,
+                          ] else ...[
+                            Builder(
+                              builder: (context) {
+                                final count =
+                                    (_expected?['productCount'] as num?)
+                                        ?.toInt() ??
+                                    0;
+                                final sealed =
+                                    (_expected?['totalSealedBottles'] as num?)
+                                        ?.toInt() ??
+                                    0;
+                                final open =
+                                    (_expected?['totalOpenBottles'] as num?)
+                                        ?.toInt() ??
+                                    0;
+                                final label = count > 0
+                                    ? '$count product${count == 1 ? '' : 's'} expected ($sealed sealed, $open open)'
+                                    : 'Initial count · scan bottles on the shelf to set your baseline.';
+                                return Text(
+                                  label,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                );
+                              },
                             ),
+                          ],
                           const SizedBox(height: 12),
                           if (_templates.isNotEmpty) ...[
                             DropdownButtonFormField<String>(

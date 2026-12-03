@@ -85,6 +85,7 @@ class ReceivingFake extends ReceivingRepository {
     'canReceive': allowed,
     'canManagePermissions': management,
     'canDelegateManagement': delegate,
+    'qrTracking': true,
   };
   @override
   Future<List<Map<String, dynamic>>> locations(String venue) async => [

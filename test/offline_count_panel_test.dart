@@ -18,6 +18,7 @@ class PreparedSync extends OfflineCountSync {
   Future<Map<String, dynamic>> prepare(
     String session, {
     bool refresh = false,
+    bool? expectedQrTracking,
   }) async => prepared;
 }
 
@@ -90,7 +91,7 @@ void main() {
     },
   );
   testWidgets(
-    'prepared QR count exposes scanning and genuine conflicts without routine save messages',
+    'saved QR grant retains its mode despite a barcode screen hint and exposes genuine conflicts',
     (tester) async {
       final scale = TestScale(),
           sync = PreparedSync(context(DateTime.now().toUtc()));
@@ -130,6 +131,7 @@ void main() {
                 child: BluetoothCountPanel(
                   session: const {'id': 'session', 'entries': []},
                   identifier: 'SCALE-1',
+                  qrTracking: false,
                   paused: false,
                   onRefresh: () async {},
                 ),
@@ -150,6 +152,168 @@ void main() {
       expect(find.textContaining('Saved on phone'), findsNothing);
       expect(find.text('Accept & Next'), findsNothing);
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'barcode count mode shows Scan bottle barcode, Pick product, and Sealed count instead of QR',
+    (tester) async {
+      final scale = TestScale();
+      final now = DateTime.now().toUtc();
+      final barcodeCtx = {
+        'token': 'token',
+        'sessionId': 'session',
+        'bluetoothIdentifier': 'SCALE-1',
+        'serverTime': now.toIso8601String(),
+        'expiresAt': now.add(const Duration(hours: 72)).toIso8601String(),
+        'qrTrackingEnabled': false,
+        'bottles': <dynamic>[],
+        'products': [
+          {
+            'productId': 'prod-1',
+            'name': 'Jameson 700ml',
+            'barcode': '5011007003234',
+            'tareG': 480.0,
+            'density': 0.94,
+            'bottleVolumeMl': 700.0,
+            'standardPourMl': 25.0,
+          },
+        ],
+      };
+      final sync = PreparedSync(barcodeCtx);
+      scale.emit(0, now, completed: true);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            lefuScaleProvider.overrideWith((ref) => scale),
+            offlineCountSyncProvider.overrideWith((ref) => sync),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: BluetoothCountPanel(
+                  session: const {'id': 'session', 'entries': []},
+                  identifier: 'SCALE-1',
+                  paused: false,
+                  qrTracking: false,
+                  onRecordSealed: ([_]) async {},
+                  onRefresh: () async {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Scan bottle barcode'), findsOneWidget);
+      expect(find.text('Pick product'), findsOneWidget);
+      expect(find.text('Sealed count'), findsOneWidget);
+      expect(find.text('Scan bottle QR'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test(
+    'OfflineCountSync.prepare invalidates stale cached context missing qrTrackingEnabled',
+    () async {
+      final now = DateTime.now().toUtc();
+      final store = MemoryCounts();
+      // Pre-populate stale pre-update cache (no qrTrackingEnabled / no products)
+      await store.write('count-context:owner:session', {
+        'token': 'old-token',
+        'sessionId': 'session',
+        'bluetoothIdentifier': 'SCALE-1',
+        'serverTime': now.toIso8601String(),
+        'expiresAt': now.add(const Duration(hours: 72)).toIso8601String(),
+        'bottles': <dynamic>[],
+      });
+      var fetched = 0;
+      final dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            fetched++;
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'token': 'fresh-token',
+                  'sessionId': 'session',
+                  'bluetoothIdentifier': 'SCALE-1',
+                  'serverTime': now.toIso8601String(),
+                  'expiresAt': now
+                      .add(const Duration(hours: 72))
+                      .toIso8601String(),
+                  'qrTrackingEnabled': false,
+                  'bottles': <dynamic>[],
+                  'products': [
+                    {
+                      'productId': 'prod-1',
+                      'name': 'Jameson 700ml',
+                      'barcode': '5011007003234',
+                      'tareG': 480.0,
+                      'density': 0.94,
+                      'bottleVolumeMl': 700.0,
+                      'standardPourMl': 25.0,
+                    },
+                  ],
+                },
+              ),
+            );
+          },
+        ),
+      );
+      final sync = OfflineCountSync(
+        dio,
+        store,
+        () async => 'owner',
+        automatic: false,
+      );
+      final prepared = await sync.prepare('session', expectedQrTracking: false);
+      expect(fetched, 1);
+      expect(prepared['qrTrackingEnabled'], false);
+      expect(prepared['token'], 'fresh-token');
+      expect((prepared['products'] as List).length, 1);
+    },
+  );
+  test(
+    'pending acceptance preserves the grant when a mode refresh is requested',
+    () async {
+      final store = MemoryCounts();
+      final cached = context(DateTime.now().toUtc());
+      await store.write('count-context:owner:session', cached);
+      final dio = Dio();
+      var fetched = 0;
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (_, handler) {
+            fetched++;
+            handler.reject(
+              DioException(requestOptions: RequestOptions(path: '/unexpected')),
+            );
+          },
+        ),
+      );
+      final sync = OfflineCountSync(
+        dio,
+        store,
+        () async => 'owner',
+        automatic: false,
+      );
+      await sync.saveAccepted('session', {
+        'commandId': 'pending',
+        'bottleId': 'bottle',
+      }, 500);
+      final prepared = await sync.prepare(
+        'session',
+        refresh: true,
+        expectedQrTracking: false,
+      );
+      expect(fetched, 0);
+      expect(prepared['token'], cached['token']);
+      expect(prepared['qrTrackingEnabled'] != false, isTrue);
+      expect(await sync.hasUnsettled('session'), isTrue);
     },
   );
 }

@@ -37,9 +37,8 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
     _loadFuture = _fetchBottle();
   }
 
-  Future<Response<dynamic>> _fetchBottle() => ref
-      .read(dioProvider)
-      .get('${ApiConstants.bottles}/${widget.bottleId}');
+  Future<Response<dynamic>> _fetchBottle() =>
+      ref.read(dioProvider).get('${ApiConstants.bottles}/${widget.bottleId}');
 
   @override
   void dispose() {
@@ -327,6 +326,58 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                   ),
                 ],
               ),
+
+              if (!isRetired &&
+                  ref.can('stock.move') &&
+                  (d['location'] == 'Stockroom' || d['location'] == 'Bar')) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  icon: Icon(
+                    d['location'] == 'Stockroom'
+                        ? Icons.local_bar_outlined
+                        : Icons.inventory_2_outlined,
+                  ),
+                  label: Text(
+                    d['location'] == 'Stockroom'
+                        ? 'Move to Bar'
+                        : 'Move to Stockroom',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                  onPressed: () async {
+                    final target = d['location'] == 'Stockroom'
+                        ? 'Bar'
+                        : 'Stockroom';
+                    try {
+                      await ref
+                          .read(bottlesListProvider.notifier)
+                          .moveBottleLocation(widget.bottleId, target);
+                      if (!context.mounted) return;
+                      setState(() {
+                        _data = null;
+                        _loadFuture = _fetchBottle();
+                      });
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Moved to $target.'),
+                          backgroundColor: AppColors.success,
+                        ),
+                      );
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Could not move bottle. Check your connection and try again.',
+                          ),
+                          backgroundColor: AppColors.error,
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ],
 
               if (isAdmin && !isRetired) ...[
                 const SizedBox(height: 32),

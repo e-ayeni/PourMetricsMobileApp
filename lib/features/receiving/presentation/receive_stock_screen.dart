@@ -10,10 +10,17 @@ import '../../stocktaking/data/stocktake_repository.dart';
 import '../../stocktaking/providers/monitoring_provider.dart';
 import '../data/receiving_repository.dart';
 
-const _receivingHelpPoints = [
+const _receivingHelpPointsQr = [
   'Receive sealed, full bottles only.',
   'Select an approved delivery (approved by someone else), or leave unplanned stock to request independent approval.',
   'Scan the bottle barcode to confirm the product and size, then attach and scan one unused PourMetrics QR sticker per bottle.',
+  'Use the menu in the top right if the barcode is unreadable or you want to browse the liquor library.',
+];
+
+const _receivingHelpPointsBarcode = [
+  'Receive sealed, full bottles only.',
+  'Select an approved delivery (approved by someone else), or leave unplanned stock to request independent approval.',
+  'Scan one bottle’s manufacturer barcode from a case, then use +1, +6, or +12 to set the quantity received.',
   'Use the menu in the top right if the barcode is unreadable or you want to browse the liquor library.',
 ];
 
@@ -85,7 +92,9 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
         _venue = venue;
         _user = userId;
         _allowed = permission['canReceive'] == true;
-        _qrTracking = permission['qrTracking'] != false;
+        _qrTracking = permission.containsKey('qrTracking')
+            ? permission['qrTracking'] == true
+            : (access?.qrTracking ?? false);
         _venueName =
             access!.venues.where((v) => v['id'] == venue).firstOrNull?['name']
                 as String?;
@@ -396,9 +405,11 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
         appBar: AppBar(
           title: const Text('Receive stock'),
           actions: [
-            const HelpIconButton(
+            HelpIconButton(
               title: 'Receiving help',
-              points: _receivingHelpPoints,
+              points: _qrTracking
+                  ? _receivingHelpPointsQr
+                  : _receivingHelpPointsBarcode,
             ),
             if (activeForm)
               PopupMenuButton<String>(
@@ -567,7 +578,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                       initialValue: _delivery ?? '',
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Approved delivery',
+                        labelText: 'Delivery reference',
                       ),
                       items: [
                         const DropdownMenuItem(
@@ -593,6 +604,14 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                           ? null
                           : (v) => setState(() {
                               _delivery = v == '' ? null : v;
+                              final picked = _deliveries
+                                  .where((d) => d['id'] == _delivery)
+                                  .firstOrNull;
+                              if (picked != null &&
+                                  _reference.text.trim().isEmpty) {
+                                _reference.text =
+                                    (picked['reference'] as String?) ?? '';
+                              }
                             }),
                     ),
                     if (_delivery != null)
@@ -686,7 +705,47 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                           label: const Text('Scan bottle QR'),
                         ),
                       ] else ...[
-                        const Text('Enter sealed bottle quantity to add.'),
+                        const Text(
+                          'Scan 1 bottle from the case to verify product & size, then enter bottle or case count.',
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            ActionChip(
+                              label: const Text('+1 bottle'),
+                              onPressed: _busy || _quantity >= 1000
+                                  ? null
+                                  : () => setState(
+                                      () => _quantity = (_quantity + 1).clamp(
+                                        1,
+                                        1000,
+                                      ),
+                                    ),
+                            ),
+                            ActionChip(
+                              label: const Text('+6 (case)'),
+                              onPressed: _busy || _quantity >= 1000
+                                  ? null
+                                  : () => setState(
+                                      () => _quantity =
+                                          (_quantity == 1 ? 6 : _quantity + 6)
+                                              .clamp(1, 1000),
+                                    ),
+                            ),
+                            ActionChip(
+                              label: const Text('+12 (case)'),
+                              onPressed: _busy || _quantity >= 1000
+                                  ? null
+                                  : () => setState(
+                                      () => _quantity =
+                                          (_quantity == 1 ? 12 : _quantity + 12)
+                                              .clamp(1, 1000),
+                                    ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 8),
                         Row(
                           children: [
