@@ -156,6 +156,12 @@ void main() {
       );
       scale.emit(822.7, now, completed: true);
       expect(c.canAccept, true);
+      // Fast (<400ms) repeated firmware-locked broadcasts past 3s must stay ready.
+      for (var i = 0; i < 15; i++) {
+        now = now.add(const Duration(milliseconds: 250));
+        scale.emit(822.7, now, completed: true);
+      }
+      expect(c.canAccept, true);
       now = now.add(const Duration(seconds: 4));
       expect(c.canAccept, false);
       scale.emit(180, now, completed: true);

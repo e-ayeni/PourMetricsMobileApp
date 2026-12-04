@@ -335,6 +335,18 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
           );
           return false;
         }
+        final density = bottleDensity(
+          '',
+          _emptyWeight.text,
+          _fullWeight.text,
+          _bottleVolume.text,
+        );
+        if (density == null || density < 0.70 || density > 1.40) {
+          _showError(
+            'Full bottle weight looks out of range. Include both the empty bottle and the liquid (for example, ~1,170 g for a 700 ml bottle with a 510 g empty bottle).',
+          );
+          return false;
+        }
         return true;
       default:
         return true;

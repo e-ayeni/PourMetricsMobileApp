@@ -115,8 +115,13 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       _fresh(scale.lastReading!) &&
       scale.lastReading?.overloaded == false &&
       scale.lastReading!.grams > 5 &&
+      (_locked != null || _window.isNotEmpty) &&
       now
-              .difference(DateTime.parse(_window.last['measuredAt'] as String))
+              .difference(
+                DateTime.parse(
+                  (_locked ?? _window.last)['measuredAt'] as String,
+                ),
+              )
               .inMilliseconds <
           3000 &&
       now.isBefore(DateTime.parse(context['expiresAt'] as String));

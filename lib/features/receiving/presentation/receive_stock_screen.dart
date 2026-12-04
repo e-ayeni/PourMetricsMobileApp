@@ -50,7 +50,11 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
   List<Map<String, dynamic>> _deliveries = [];
   String? _delivery;
   String? _venue, _venueName, _user, _location, _barcode, _manualReason, _error;
-  bool _loading = true, _busy = false, _allowed = false, _qrTracking = true;
+  bool _loading = true,
+      _busy = false,
+      _allowed = false,
+      _qrTracking = true,
+      _isAdmin = false;
   int _quantity = 1;
   ReceivingRepository get _repo => ref.read(receivingRepositoryProvider);
 
@@ -92,6 +96,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
         _venue = venue;
         _user = userId;
         _allowed = permission['canReceive'] == true;
+        _isAdmin = permission['canDelegateManagement'] == true;
         _qrTracking = permission.containsKey('qrTracking')
             ? permission['qrTracking'] == true
             : (access?.qrTracking ?? false);
@@ -283,7 +288,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
     (d) =>
         d['id'] == _delivery &&
         d['status'] == 'Approved' &&
-        d['approvedBy'] != _user,
+        (_isAdmin || d['approvedBy'] != _user),
   );
 
   Future<void> _confirm({bool exception = false}) async {
@@ -594,7 +599,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                               (d) => DropdownMenuItem(
                                 value: d['id'] as String,
                                 child: Text(
-                                  '${d['reference']} · ${d['supplier']} · ${d['status']}${d['approvedBy'] == _user ? ' (you approved)' : ''}',
+                                  '${d['reference']} · ${d['supplier']} · ${d['status']}${!_isAdmin && d['approvedBy'] == _user ? ' (you approved)' : ''}',
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
