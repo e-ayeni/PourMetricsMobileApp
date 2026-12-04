@@ -6,6 +6,8 @@ import '../../../core/providers/dio_provider.dart';
 import '../../../core/services/cache_store.dart';
 import '../../../core/services/offline_queue.dart';
 import '../../../core/services/queue_status_notifier.dart';
+import '../../stocktaking/data/stocktake_repository.dart';
+import '../../stocktaking/providers/monitoring_provider.dart';
 
 const pourToleranceModeOptions = ['FixedMl', 'Percentage', 'Hybrid'];
 
@@ -457,3 +459,18 @@ Future<Map<String, dynamic>> cancelProductCalibration(
       .post('${ApiConstants.productCalibrationSessions}/$sessionId/cancel');
   return response.data as Map<String, dynamic>;
 }
+
+final stockOnHandProvider =
+    FutureProvider<Map<String, Map<String, dynamic>>>((ref) async {
+  final venueId = ref.watch(monitoringAccessProvider).valueOrNull?.venueId;
+  if (venueId == null || venueId.isEmpty) return const {};
+  try {
+    final items = await ref.read(stocktakeRepositoryProvider).stockOnHand(venueId);
+    return {
+      for (final item in items)
+        if (item['productId'] is String) item['productId'] as String: item,
+    };
+  } catch (_) {
+    return const {};
+  }
+});

@@ -11,8 +11,8 @@ import '../../stocktaking/providers/monitoring_provider.dart';
 import '../data/receiving_repository.dart';
 
 const _controlsHelpPoints = [
-  'Deliveries: an approved delivery defines which products and quantities can be received. The approver must be a different person from the receiver.',
-  'Exceptions: unplanned stock requests reserve QR stickers without adding usable stock until another authorised person inspects and approves them.',
+  'Deliveries: an approved delivery defines which products and quantities can be received. Business Admins can approve and receive deliveries; other staff need manager approval first.',
+  'Exceptions: unplanned stock requests stay pending without adding usable stock until your manager inspects and approves them.',
   'QR labels: issue unused 40 × 40 mm labels to this venue before receiving. Issuing labels does not approve a delivery.',
 ];
 
@@ -25,7 +25,7 @@ class StockControlsScreen extends ConsumerStatefulWidget {
 class _StockControlsState extends ConsumerState<StockControlsScreen> {
   String? _venue, _user, _error;
   int _org = 0;
-  bool _loading = true, _busy = false;
+  bool _loading = true, _busy = false, _isAdmin = false;
   List<Map<String, dynamic>> _deliveries = [],
       _exceptions = [],
       _products = [],
@@ -98,6 +98,7 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
           _venue = venue;
           _org = receiving['orgId'] as int;
           _user = actor['id'] as String;
+          _isAdmin = (actor['role'] as String?) == 'Admin';
           _deliveries = deliveries;
           _products = products;
           _exceptions = exceptions;
@@ -575,14 +576,14 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
                                       ),
                                     ),
                                   ),
-                                  if (d['approvedBy'] == _user)
+                                  if (d['approvedBy'] == _user && !_isAdmin)
                                     const Padding(
                                       padding: EdgeInsets.symmetric(
                                         horizontal: 16,
                                       ),
                                       child: NoticeBanner(
                                         message:
-                                            'You approved this delivery. Another person must receive it.',
+                                            'You approved this delivery. Another team member must receive it.',
                                       ),
                                     ),
                                   Padding(

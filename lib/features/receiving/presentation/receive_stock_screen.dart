@@ -12,14 +12,14 @@ import '../data/receiving_repository.dart';
 
 const _receivingHelpPointsQr = [
   'Receive sealed, full bottles only.',
-  'Select an approved delivery (approved by someone else), or leave unplanned stock to request independent approval.',
+  'Select a manager-approved delivery, or leave unplanned stock to request manager approval.',
   'Scan the bottle barcode to confirm the product and size, then attach and scan one unused PourMetrics QR sticker per bottle.',
   'Use the menu in the top right if the barcode is unreadable or you want to browse the liquor library.',
 ];
 
 const _receivingHelpPointsBarcode = [
   'Receive sealed, full bottles only.',
-  'Select an approved delivery (approved by someone else), or leave unplanned stock to request independent approval.',
+  'Select a manager-approved delivery, or leave unplanned stock to request manager approval.',
   'Scan one bottle’s manufacturer barcode from a case, then use +1, +6, or +12 to set the quantity received.',
   'Use the menu in the top right if the barcode is unreadable or you want to browse the liquor library.',
 ];
@@ -299,7 +299,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, update) => AlertDialog(
-            title: const Text('Request independent approval'),
+            title: const Text('Request manager approval'),
             content: TextField(
               maxLength: 1000,
               onChanged: (v) => update(() => explanation = v),
@@ -357,8 +357,8 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
           content: Text(
             exception
                 ? (_qrTracking
-                      ? 'These $_totalBottles bottles will NOT enter usable stock. Their QR labels will be reserved until another authorised person approves or rejects this request.'
-                      : 'These $_totalBottles bottles will NOT enter usable stock until another authorised person approves or rejects this request.')
+                      ? 'These $_totalBottles bottles will NOT enter usable stock. Their QR labels will be reserved until your manager approves or rejects this request.'
+                      : 'These $_totalBottles bottles will NOT enter usable stock until your manager approves or rejects this request.')
                 : (_qrTracking
                       ? '$_totalBottles sealed bottles will be checked against the approved delivery. Confirm the product sizes, stickers, and destination.'
                       : '$_totalBottles sealed bottles will be checked against the approved delivery. Confirm the product sizes, quantities, and destination.'),
@@ -386,6 +386,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
           _pending = null;
         });
         ref.invalidate(bottlesListProvider);
+        ref.invalidate(stockOnHandProvider);
       } catch (_) {
         final pending = await _repo.pending(_user!, _venue!);
         if (mounted) setState(() => _pending = pending);
@@ -483,7 +484,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                     const SizedBox(height: 8),
                     Text(
                       _receipt?['pendingApproval'] == true
-                          ? 'Awaiting independent approval — these bottles are not usable stock.'
+                          ? 'Awaiting manager approval — these bottles are not usable stock yet.'
                           : 'Stock received',
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
@@ -637,9 +638,10 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                         ),
                       ),
                     if (!_approvedDelivery)
-                      const NoticeBanner(
-                        message:
-                            'Requires independent approval. Select a delivery approved by another person, or submit an approval request after scanning.',
+                      NoticeBanner(
+                        message: _isAdmin
+                            ? 'Unplanned stock requires approval. Select an approved delivery, or submit an approval request after scanning.'
+                            : 'Requires manager approval. Select a delivery approved by your manager, or submit an approval request after scanning.',
                       ),
                     const SizedBox(height: 12),
                     if (_locations.length > 1) ...[

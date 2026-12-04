@@ -74,6 +74,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               tooltip: 'Refresh stock',
               onPressed: () {
                 ref.invalidate(receivingAccessProvider);
+                ref.invalidate(stockOnHandProvider);
                 if (tracked) ref.read(bottlesListProvider.notifier).refresh();
                 ref.read(productsListProvider.notifier).refresh();
               },
@@ -468,12 +469,16 @@ class _ProductsBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(productsListProvider);
+    final stockByProduct = ref.watch(stockOnHandProvider).valueOrNull ?? const {};
     return async.when(
       loading: () => Center(child: PourLoadingIndicator()),
       error: (e, _) => ErrorView(
         message:
             'Could not load products. Check your connection and try again.',
-        onRetry: () => ref.read(productsListProvider.notifier).refresh(),
+        onRetry: () {
+          ref.invalidate(stockOnHandProvider);
+          ref.read(productsListProvider.notifier).refresh();
+        },
       ),
       data: (products) {
         final filtered = _filterProducts(products.cast<Map<String, dynamic>>());
@@ -490,8 +495,10 @@ class _ProductsBody extends ConsumerWidget {
             ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () =>
-                    ref.read(productsListProvider.notifier).refresh(),
+                onRefresh: () async {
+                  ref.invalidate(stockOnHandProvider);
+                  await ref.read(productsListProvider.notifier).refresh();
+                },
                 child: filtered.isEmpty
                     ? Center(
                         child: Padding(
@@ -517,7 +524,14 @@ class _ProductsBody extends ConsumerWidget {
                     : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
                         itemCount: filtered.length,
-                        itemBuilder: (_, i) => _ProductTile(data: filtered[i]),
+                        itemBuilder: (_, i) {
+                          final product = filtered[i];
+                          final productId = product['id'] as String? ?? '';
+                          return _ProductTile(
+                            data: product,
+                            stock: stockByProduct[productId],
+                          );
+                        },
                       ),
               ),
             ),
@@ -549,9 +563,29 @@ class _ProductsBody extends ConsumerWidget {
 }
 
 class _ProductTile extends StatelessWidget {
-  const _ProductTile({required this.data});
+  const _ProductTile({required this.data, this.stock});
 
   final Map<String, dynamic> data;
+  final Map<String, dynamic>? stock;
+
+  String _stockLabel() {
+    final s = stock;
+    if (s == null) return '0 in stock';
+    final sealed = (s['expectedSealedQuantity'] as num?)?.toInt() ?? 0;
+    final open = (s['expectedOpenCount'] as num?)?.toInt() ?? 0;
+    final ml = (s['expectedQuantityMl'] as num?)?.round() ?? 0;
+    if (sealed <= 0 && open <= 0 && ml <= 0) return '0 in stock';
+    final parts = <String>[
+      if (sealed > 0) '$sealed sealed',
+      if (open > 0) '$open open',
+    ];
+    return parts.isNotEmpty ? '${parts.join(' · ')} ($ml ml)' : '$ml ml';
+  }
+
+  bool get _hasStock =>
+      ((stock?['expectedQuantityMl'] as num?)?.toDouble() ?? 0) > 0 ||
+      ((stock?['expectedSealedQuantity'] as num?)?.toInt() ?? 0) > 0 ||
+      ((stock?['expectedOpenCount'] as num?)?.toInt() ?? 0) > 0;
 
   @override
   Widget build(BuildContext context) {
@@ -598,6 +632,17 @@ class _ProductTile extends StatelessWidget {
                     Text(
                       '$category · ${bottleVolume.toStringAsFixed(0)} ml · ${standardPourMl.toStringAsFixed(0)} ml shot',
                       style: AppTextStyles.caption,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Stock on hand: ${_stockLabel()}',
+                      style: AppTextStyles.caption.copyWith(
+                        color: _hasStock
+                            ? AppColors.primaryDark
+                            : AppColors.textMuted,
+                        fontWeight:
+                            _hasStock ? FontWeight.w600 : FontWeight.w400,
+                      ),
                     ),
                   ],
                 ),
