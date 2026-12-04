@@ -52,10 +52,11 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
       _locations = [],
       _devices = [],
       _bottles = [],
+      _products = [],
       _templates = [];
   Map<String, dynamic>? _expected;
   String? _loadedVenue, _location, _device, _selectedTemplate, _error;
-  bool _loading = false, _busy = false, _simulator = false;
+  bool _loading = false, _busy = false, _simulator = false, _productsLoaded = false;
   final _name = TextEditingController();
 
   @override
@@ -78,6 +79,9 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
       .where((b) => b['stockLocationId'] == _location && b['isRetired'] != true)
       .length;
 
+  int get _activeProductCount =>
+      _products.where((p) => p['isActive'] != false).length;
+
   bool get _usingCustomName =>
       _templates.isEmpty || _selectedTemplate == _customShiftValue;
 
@@ -96,6 +100,12 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
       List<Map<String, dynamic>> templates = [];
       try {
         templates = await repo.shiftTemplates(venue);
+      } catch (_) {}
+      List<Map<String, dynamic>> products = [];
+      var productsLoaded = false;
+      try {
+        products = await repo.products();
+        productsLoaded = true;
       } catch (_) {}
       final firstLocation = locations.firstOrNull?['id'] as String?;
       Map<String, dynamic>? expected;
@@ -117,6 +127,8 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
         _locations = locations;
         _shifts = shifts;
         _bottles = bottles;
+        _products = products;
+        _productsLoaded = productsLoaded;
         _templates = templates;
         _expected = expected;
         _devices = devices
@@ -166,7 +178,8 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
         _location == null ||
         _device == null ||
         (templateId == null && shiftName.isEmpty) ||
-        (qrTracking && _bottleCount == 0)) {
+        (qrTracking && _bottleCount == 0) ||
+        (!qrTracking && _productsLoaded && _activeProductCount == 0)) {
       return;
     }
     setState(() {
@@ -270,7 +283,9 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
               _device != null &&
               _location != null &&
               (!_usingCustomName || _name.text.trim().isNotEmpty) &&
-              (!qrTracking || _bottleCount > 0);
+              (qrTracking
+                  ? _bottleCount > 0
+                  : (!_productsLoaded || _activeProductCount > 0));
           return RefreshIndicator(
             onRefresh: () async {
               if (a.venueId != null) await _load(a.venueId!);
@@ -402,6 +417,14 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                                 '$_bottleCount bottles ready in this area.',
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
+                          ] else if (_productsLoaded &&
+                              _activeProductCount == 0) ...[
+                            InlineErrorBanner(
+                              message:
+                                  'No active products yet. Add at least one product in Stock before starting a shift.',
+                              actionLabel: 'Open Stock',
+                              onAction: () => context.go('/inventory'),
+                            ),
                           ] else ...[
                             Builder(
                               builder: (context) {

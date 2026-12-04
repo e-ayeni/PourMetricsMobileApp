@@ -9,6 +9,9 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/widgets/error_view.dart';
+import '../../scales/lefu_scale_controller.dart';
+import '../../scales/product_calibration_capture.dart';
+import '../../scales/product_calibration_panel.dart';
 import '../providers/inventory_provider.dart';
 import 'detail_widgets.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
@@ -154,7 +157,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           .read(productsListProvider.notifier)
           .updateProduct(widget.productId, changes);
       if (!mounted) return;
-      setState(() => _editing = false);
+      setState(() {
+        _editing = false;
+        _data = null;
+        _loadFuture = _fetchProduct();
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Product updated'),
@@ -171,6 +178,153 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       );
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _calibrateOnScale(Map<String, dynamic> d) async {
+    final volume = (d['bottleVolumeMl'] as num?)?.toDouble() ?? 700.0;
+    final capture = ProductCalibrationCapture(
+      ref.read(lefuScaleProvider),
+      initialMode: CalibrationMode.fullAndPourOut,
+      bottleVolumeMl: volume,
+    );
+    var saving = false;
+    String? sheetError;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: ListenableBuilder(
+              listenable: capture,
+              builder: (_, __) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Calibrate ${d['name'] ?? 'product'}',
+                          style: Theme.of(ctx).textTheme.titleLarge,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: saving ? null : () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Bottle size: ${volume.toStringAsFixed(0)} ml',
+                    style: AppTextStyles.caption,
+                  ),
+                  const SizedBox(height: 12),
+                  ProductCalibrationPanel(
+                    capture: capture,
+                    locked: saving,
+                    completionMessage:
+                        'Calibration ready. Tap Save calibration to update this product.',
+                  ),
+                  if (sheetError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      sheetError!,
+                      style: const TextStyle(color: AppColors.error),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: saving || !capture.complete
+                        ? null
+                        : () async {
+                            setSheet(() {
+                              saving = true;
+                              sheetError = null;
+                            });
+                            try {
+                              final empty = capture.emptyWeight!;
+                              final full = capture.fullWeight!;
+                              final density =
+                                  capture.calculatedDensity ??
+                                  double.parse(
+                                    ((full - empty) / volume).toStringAsFixed(
+                                      4,
+                                    ),
+                                  );
+                              final changes = {
+                                'name': d['name'] ?? '',
+                                'category': d['category'] ?? '',
+                                'barcode': d['barcode'],
+                                'emptyWeightG': empty,
+                                'fullWeightG': full,
+                                'bottleVolumeMl': volume,
+                                'liquidDensityGPerMl': density,
+                                'referenceTemperatureC':
+                                    d['referenceTemperatureC'],
+                                'standardPourMl':
+                                    (d['standardPourMl'] as num?)?.toDouble() ??
+                                    25.0,
+                                'pourToleranceMode': pourToleranceModeToApiValue(
+                                  normalizePourToleranceMode(
+                                    d['pourToleranceMode'],
+                                  ),
+                                ),
+                                'pourToleranceMl':
+                                    (d['pourToleranceMl'] as num?)
+                                        ?.toDouble() ??
+                                    3.0,
+                                'pourTolerancePercent':
+                                    (d['pourTolerancePercent'] as num?)
+                                        ?.toDouble() ??
+                                    0.1,
+                                'sellingPricePerShot':
+                                    (d['sellingPricePerShot'] as num?)
+                                        ?.toDouble() ??
+                                    0.0,
+                                'costPricePerBottle': d['costPricePerBottle'],
+                                'currency': d['currency'] as String? ?? 'NGN',
+                              };
+                              await ref
+                                  .read(productsListProvider.notifier)
+                                  .updateProduct(widget.productId, changes);
+                              if (ctx.mounted) Navigator.pop(ctx, true);
+                            } catch (e) {
+                              setSheet(() {
+                                saving = false;
+                                sheetError = 'Could not save calibration: $e';
+                              });
+                            }
+                          },
+                    child: Text(saving ? 'Saving…' : 'Save calibration'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    capture.dispose();
+    if (saved == true && mounted) {
+      setState(() {
+        _data = null;
+        _loadFuture = _fetchProduct();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Calibration saved'),
+          backgroundColor: AppColors.success,
+        ),
+      );
     }
   }
 
@@ -347,6 +501,15 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       label: 'Full Weight',
                       value: '${fullG.toStringAsFixed(0)} g',
                     ),
+                    if (isAdmin)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: OutlinedButton.icon(
+                          onPressed: () => _calibrateOnScale(d),
+                          icon: const Icon(Icons.scale_outlined, size: 18),
+                          label: const Text('Calibrate on scale'),
+                        ),
+                      ),
                   ],
                 ],
               ),

@@ -1535,6 +1535,21 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
             : null,
         child: const Text('Review & finalise count'),
       ),
+      if (entries.isEmpty &&
+          session['stage'] == 'Opening' &&
+          ref.can('counts.approve')) ...[
+        const SizedBox(height: 12),
+        const NoticeBanner(
+          message:
+              'Need to receive stock first or started this shift by mistake? Cancel this shift to unlock stock receiving.',
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _cancelShift,
+          icon: const Icon(Icons.cancel_outlined),
+          label: const Text('Cancel shift'),
+        ),
+      ],
     ];
   }
 }

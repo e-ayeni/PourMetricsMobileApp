@@ -197,4 +197,63 @@ void main() {
       }
     },
   );
+
+  test(
+    'Full + pour-out mode derives exact density and empty bottle weight from a 50 ml pour',
+    () {
+      final scale = TestScale();
+      var now = DateTime.utc(2026, 12, 4, 18, 0);
+      final capture = ProductCalibrationCapture(
+        scale,
+        clock: () => now,
+        initialMode: CalibrationMode.fullAndPourOut,
+        bottleVolumeMl: 700,
+        pourOutMl: 50,
+      );
+      void emit(double grams) {
+        now = now.add(const Duration(milliseconds: 500));
+        scale.emit(grams, now);
+      }
+
+      try {
+        emit(0);
+        capture.begin();
+        for (var i = 0; i < 4; i++) {
+          emit(1285);
+        }
+        expect(capture.canAccept, true);
+        capture.accept();
+        expect(capture.fullWeight, 1285);
+        expect(capture.complete, false);
+
+        emit(0);
+        capture.begin();
+        // Unrealistic drop (10 g for 50 ml -> 0.20 g/ml) is rejected
+        for (var i = 0; i < 4; i++) {
+          emit(1275);
+        }
+        expect(capture.canAccept, false);
+        expect(capture.secondStepError, contains('0.20 g/ml'));
+
+        // Realistic honey liqueur drop (52 g for 50 ml -> 1.04 g/ml)
+        emit(0);
+        capture.placement.reset();
+        emit(0);
+        capture.begin();
+        for (var i = 0; i < 4; i++) {
+          emit(1233);
+        }
+        expect(capture.secondStepError, isNull);
+        expect(capture.canAccept, true);
+        capture.accept();
+
+        expect(capture.complete, true);
+        expect(capture.calculatedDensity, closeTo(1.04, 0.001));
+        expect(capture.emptyWeight, closeTo(557.0, 0.2));
+      } finally {
+        capture.dispose();
+        scale.dispose();
+      }
+    },
+  );
 }

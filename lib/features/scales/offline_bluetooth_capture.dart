@@ -95,8 +95,8 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       return null;
     }
     final ml = (grams! - tare) / density;
-    return ml.isFinite && ml >= -2 && ml <= capacity + 5
-        ? ml.clamp(0, double.infinity)
+    return ml.isFinite && ml >= -10 && ml <= capacity + 60
+        ? ml.clamp(0, capacity).toDouble()
         : null;
   }
 
@@ -146,10 +146,13 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     if (_window.isEmpty && _locked == null) return 'Place bottle';
     if (quantity == null) {
       final tare = (_bottle!['tareG'] as num).toDouble() + accessoryOffsetG;
-      if (grams! < tare - 2 * (_bottle!['density'] as num).toDouble()) {
-        return 'Reading is below the saved empty-bottle weight (${tare.toStringAsFixed(1)} g). Check the bottle and calibration.';
+      final density = (_bottle!['density'] as num).toDouble();
+      final capacity = (_bottle!['bottleVolumeMl'] as num).toDouble();
+      final expectedFull = tare + capacity * density;
+      if (grams! < tare - 10 * density) {
+        return 'Scale reads ${grams!.toStringAsFixed(1)} g, below the saved empty-bottle weight (${tare.toStringAsFixed(1)} g). Check the bottle and calibration.';
       }
-      return 'Reading is outside this bottle’s calibrated range. Check the bottle and calibration.';
+      return 'Scale reads ${grams!.toStringAsFixed(1)} g, above saved full weight (${expectedFull.toStringAsFixed(0)} g). Check bottle size, cap/pourer, or calibrate this product.';
     }
     if (canAccept) return 'Ready to accept';
     if (_nativeStabilitySeen || _window.length < 4 || !stable) {

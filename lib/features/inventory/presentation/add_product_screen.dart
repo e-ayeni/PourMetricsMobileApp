@@ -16,9 +16,9 @@ import '../providers/inventory_provider.dart';
 import 'barcode_scanner_screen.dart';
 
 const _calibrationHelpPoints = [
-  'Calibration measures one empty, dry bottle and one full bottle of the same product and size.',
-  'Use the same cap or pourer setup for both weights.',
-  'PourMetrics uses those weights and the bottle size to calculate liquid density automatically.',
+  'Empty + Full: weigh one empty, dry bottle and one full bottle of the same product and size.',
+  'Full + pour out: no empty bottle needed — weigh a full bottle, pour out 50 ml (or 100 ml), and weigh again.',
+  'Use the same cap or pourer setup for both weights. PourMetrics calculates liquid density and empty weight automatically.',
   'If you do not have a Bluetooth scale connected, you can enter measured weights manually on the final step.',
 ];
 
@@ -109,7 +109,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       controller.addListener(_refreshForm);
     }
 
-    _capture = ProductCalibrationCapture(ref.read(lefuScaleProvider));
+    _capture = ProductCalibrationCapture(
+      ref.read(lefuScaleProvider),
+      bottleVolumeMl: double.tryParse(_bottleVolume.text),
+    );
     _capture.addListener(_captured);
     _bottleVolume.addListener(_volumeChanged);
 
@@ -127,6 +130,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   }
 
   void _volumeChanged() {
+    _capture.setBottleVolumeMl(double.tryParse(_bottleVolume.text));
     _capture.reset();
     _emptyWeight.clear();
     _fullWeight.clear();
@@ -725,7 +729,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   Widget _buildBottleStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Weigh empty and full bottles', style: AppTextStyles.heading),
+      Text('Calibrate bottle on scale', style: AppTextStyles.heading),
       const SizedBox(height: 12),
       if (!_manualFallback) ...[
         ProductCalibrationPanel(capture: _capture, locked: _submitting),
