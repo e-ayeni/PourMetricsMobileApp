@@ -1,20 +1,31 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:ui';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../config/firebase_config.dart';
 
 // ── Background message handler (top-level, required by FCM) ──────────────────
 
-/// Must be a top-level function — FCM runs it in an isolate.
+/// Must be a top-level function — FCM runs it in a background isolate.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Firebase is already initialised before this runs.
-  await NotificationService.instance.showLocal(
-    title: message.notification?.title ?? 'PourMetrics Alert',
-    body: message.notification?.body ?? '',
-    payload: jsonEncode(message.data),
-  );
+  final options = FirebaseConfig.currentPlatform;
+  if (Firebase.apps.isEmpty && options != null) {
+    await Firebase.initializeApp(options: options);
+  }
+  // When `message.notification` is present, Android/iOS display it automatically
+  // in the system tray while backgrounded. Only show a local notification for
+  // data-only pushes so we don't duplicate alerts.
+  if (message.notification == null && message.data.isNotEmpty) {
+    await NotificationService.instance.showLocal(
+      title: message.data['title']?.toString() ?? 'PourMetrics Alert',
+      body: message.data['body']?.toString() ?? '',
+      payload: jsonEncode(message.data),
+    );
+  }
 }
 
 // ── Notification channel ──────────────────────────────────────────────────────
@@ -71,7 +82,8 @@ class NotificationService {
     // Create high-importance channel on Android
     await _localNotifications
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.createNotificationChannel(_alertChannel);
 
     // ── FCM setup ─────────────────────────────────────────────────────────
@@ -88,28 +100,40 @@ class NotificationService {
       return;
     }
 
-    // Register background handler
-    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    if (Platform.isIOS) {
+      await messaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    }
 
-    // Foreground messages — show as local notification
+    // Foreground messages — on iOS, setForegroundNotificationPresentationOptions
+    // displays notification payloads natively; on Android, show via local plugin.
     FirebaseMessaging.onMessage.listen((message) {
+      if (Platform.isIOS && message.notification != null) return;
       showLocal(
-        title: message.notification?.title ?? 'PourMetrics Alert',
-        body: message.notification?.body ?? '',
+        title:
+            message.notification?.title ??
+            message.data['title']?.toString() ??
+            'PourMetrics Alert',
+        body:
+            message.notification?.body ??
+            message.data['body']?.toString() ??
+            '',
         payload: jsonEncode(message.data),
       );
     });
 
-    // Notification tap while app is terminated / background
+    // Notification tap while app is backgrounded
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       onTap?.call(jsonEncode(message.data));
     });
 
-    // Acquire the token and surface it for backend registration.
-    final token = await messaging.getToken();
-    if (token != null) {
-      latestToken = token;
-      _onToken?.call(token);
+    // Notification tap that launched the app from terminated state
+    final initialMessage = await messaging.getInitialMessage();
+    if (initialMessage != null) {
+      onTap?.call(jsonEncode(initialMessage.data));
     }
 
     // Re-register whenever FCM rotates the token.
@@ -117,9 +141,24 @@ class NotificationService {
       latestToken = t;
       _onToken?.call(t);
     });
+
+    // Acquire the token and surface it for backend registration.
+    try {
+      if (Platform.isIOS && await messaging.getAPNSToken() == null) {
+        // APNs token can lag slightly behind permission grant on first launch.
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      final token = await messaging.getToken();
+      if (token != null) {
+        latestToken = token;
+        _onToken?.call(token);
+      }
+    } catch (e) {
+      debugPrint('[Notifications] FCM token fetch failed: $e');
+    }
   }
 
-  /// Shows an immediate local notification (used for foreground + background).
+  /// Shows an immediate local notification (used for foreground + data-only pushes).
   Future<void> showLocal({
     required String title,
     required String body,

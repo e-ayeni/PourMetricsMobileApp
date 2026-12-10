@@ -2,16 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan bottle barcodes and device QR codes for setup.</string>
+	<string>PourMetrics uses the camera to scan bottle barcodes and device QR codes.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Connect to your weighing scale for bottle stock counts.</string>
+	<string>PourMetrics needs Bluetooth to connect to your weighing scale for bottle stock counts.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Connect to your weighing scale for bottle stock counts.</string>
+	<string>PourMetrics needs Bluetooth to connect to your weighing scale for bottle stock counts.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pour Metrics Mobile App</string>
+	<string>PourMetrics</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -19,7 +23,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>pour_metrics_mobile_app</string>
+	<string>PourMetrics</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
