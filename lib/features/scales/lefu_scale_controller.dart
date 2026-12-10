@@ -303,16 +303,21 @@ class LefuScaleController extends ChangeNotifier with WidgetsBindingObserver {
       ).timeout(const Duration(seconds: 10));
       if (_disposed || generation != _connectionGeneration) return;
       if (!subscribed) throw StateError('Could not receive scale broadcasts.');
-      if (!wasScanning) {
-        await PPBluetoothKitManager.startScan((_) {});
-        if (_disposed || generation != _connectionGeneration) return;
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        // Android feeds broadcast packets from the shared SDK scan, which also
+        // expires after five minutes. On iOS, PPBluetoothPeripheralHamburger
+        // runs its own CBCentralManager scan and calling startScan() calls
+        // disconnect(), clearing hamburgerControl.
+        if (!wasScanning) {
+          await PPBluetoothKitManager.startScan((_) {});
+          if (_disposed || generation != _connectionGeneration) return;
+        }
+        _broadcastRefresh = Timer.periodic(
+          const Duration(minutes: 4),
+          (_) => unawaited(_renewBroadcastSearch(generation)),
+        );
       }
       connecting = false;
-      // The Android SDK search expires after five minutes. Renew before expiry.
-      _broadcastRefresh = Timer.periodic(
-        const Duration(minutes: 4),
-        (_) => unawaited(_renewBroadcastSearch(generation)),
-      );
       _changed();
     } catch (_) {
       if (_disposed || generation != _connectionGeneration) return;

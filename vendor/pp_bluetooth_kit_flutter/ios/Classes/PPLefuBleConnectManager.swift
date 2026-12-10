@@ -259,18 +259,22 @@ public class PPLefuBleConnectManager: NSObject {
         self.bananaControl?.scaleDataDelegate = nil
         self.bananaControl?.updateStateDelegate = nil
         self.bananaControl?.stopSearch()
+        self.bananaControl = nil
 
         self.jambulControl?.scaleDataDelegate = nil
         self.jambulControl?.updateStateDelegate = nil
         self.jambulControl?.stopSearch()
+        self.jambulControl = nil
 
         self.hamburgerControl?.scaleDataDelegate = nil
         self.hamburgerControl?.updateStateDelegate = nil
         self.hamburgerControl?.stopSearch()
+        self.hamburgerControl = nil
 
         self.grapesControl?.scaleDataDelegate = nil
         self.grapesControl?.updateStateDelegate = nil
         self.grapesControl?.stopSearch()
+        self.grapesControl = nil
 
         self.needScan = false
         self.currentDevice = nil
@@ -469,7 +473,13 @@ public class PPLefuBleConnectManager: NSObject {
 
     func receiveBroadcastData(deviceMac: String, callBack: @escaping FlutterResult) {
 
-        guard let device = self.tempDeviceDict[deviceMac] else {
+        let device =
+            self.tempDeviceDict[deviceMac]
+            ?? self.tempDeviceDict.first(where: {
+                $0.key.caseInsensitiveCompare(deviceMac) == .orderedSame
+            })?.value
+
+        guard let device else {
 
             self.loggerStreamHandler?.event?("找不到当前设备")
             self.sendCommonState(false, callBack: callBack)
@@ -497,6 +507,7 @@ public class PPLefuBleConnectManager: NSObject {
 
         }
 
+        self.stopScan()
         self.disconnect()
 
         self.currentDevice = advDevice
@@ -528,11 +539,14 @@ public class PPLefuBleConnectManager: NSObject {
             self.currentDevice = nil
         }
 
+        self.sendCommonState(self.currentDevice != nil, callBack: callBack)
+
     }
 
     func unReceiveBroadcastData(deviceMac: String, callBack: @escaping FlutterResult) {
 
         self.disconnect()
+        self.sendCommonState(true, callBack: callBack)
 
     }
 

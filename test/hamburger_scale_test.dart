@@ -99,14 +99,15 @@ void broadcastTest(
     BroadcastPlatform,
     PPDeviceModel,
   )
-  body,
-) {
+  body, {
+  TargetPlatform targetPlatform = TargetPlatform.android,
+}) {
   test(name, () {
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     final old = PPBluetoothKitFlutterPlatform.instance;
     final platform = BroadcastPlatform();
     PPBluetoothKitFlutterPlatform.instance = platform;
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    debugDefaultTargetPlatformOverride = targetPlatform;
     const channel = MethodChannel('flutter.baseflow.com/permissions/methods');
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) {
       return SynchronousFuture<Object?>(
@@ -261,4 +262,22 @@ void main() {
     expect(scale.lastReading, isNull);
     expect(scale.error, contains('Could not receive scale broadcasts'));
   });
+  broadcastTest(
+    'iOS Hamburger receives broadcasts without restarting discovery scan',
+    (clock, scale, platform, model) {
+      clock.elapse(const Duration(seconds: 16));
+      expect(platform.stops, 1);
+      unawaited(scale.connect(model.deviceMac!));
+      clock.flushMicrotasks();
+      expect(scale.connected, true);
+      expect(platform.receives, 1);
+      expect(platform.scans, 1);
+      clock.elapse(const Duration(minutes: 5));
+      expect(platform.stops, 1);
+      expect(platform.scans, 1);
+      platform.weight(model, 8455);
+      expect(scale.lastReading!.grams, closeTo(845.5, .001));
+    },
+    targetPlatform: TargetPlatform.iOS,
+  );
 }
