@@ -1,23 +1,54 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
-/// Plays a short till-style beep by synthesising a WAV sine wave in memory.
-/// No asset files required.
+/// Plays a short till-style beep by synthesising a WAV sine wave into a cached
+/// temporary file so it works on both iOS (where audioplayers BytesSource is
+/// unimplemented) and Android. Never throws, so scan flows cannot be blocked.
 class BeepPlayer {
   BeepPlayer._();
   static final BeepPlayer instance = BeepPlayer._();
 
   final AudioPlayer _player = AudioPlayer();
+  String? _cachedWavPath;
+
+  Future<String> _ensureWavFile() async {
+    final existing = _cachedWavPath;
+    if (existing != null && await File(existing).exists()) {
+      return existing;
+    }
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/pourmetrics_scan_beep.wav');
+    if (!await file.exists()) {
+      final wav = _buildWav(
+        frequency: 880, // A5 — sharp, attention-grabbing
+        durationMs: 110,
+        sampleRate: 44100,
+      );
+      await file.writeAsBytes(wav, flush: true);
+    }
+    _cachedWavPath = file.path;
+    return file.path;
+  }
 
   /// Plays a single scan beep — 880 Hz for 110 ms, with a short fade-out.
   Future<void> playBeep() async {
-    final wav = _buildWav(
-      frequency: 880,        // A5 — sharp, attention-grabbing
-      durationMs: 110,
-      sampleRate: 44100,
-    );
-    await _player.play(BytesSource(wav), volume: 0.9);
+    try {
+      if (kIsWeb) return;
+      final path = await _ensureWavFile().timeout(
+        const Duration(milliseconds: 500),
+      );
+      await _player
+          .play(DeviceFileSource(path, mimeType: 'audio/wav'), volume: 0.9)
+          .timeout(const Duration(milliseconds: 600));
+    } catch (_) {
+      // Never block barcode scanning or manual entry if audio fails.
+      unawaited(HapticFeedback.lightImpact());
+    }
   }
 
   /// Builds a mono 16-bit PCM WAV in memory.

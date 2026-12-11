@@ -51,15 +51,18 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     // Play till beep before dismissing so it fires while the screen is still visible
     await BeepPlayer.instance.playBeep();
 
-    if (mounted)
+    if (mounted) {
       Navigator.of(context).pop(
         widget.returnMethod ? {'value': barcode, 'method': 'QrScan'} : barcode,
       );
+    }
   }
 
   Future<void> _enterManually() async {
     _detected = true;
-    await _controller.stop();
+    try {
+      await _controller.stop();
+    } catch (_) {}
     if (!mounted) return;
     final ctrl = TextEditingController();
     final result = await showDialog<String>(
@@ -74,6 +77,8 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
           keyboardType: widget.qrOnly
               ? TextInputType.text
               : TextInputType.number,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
           autofocus: true,
         ),
         actions: [
@@ -92,16 +97,19 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     if (!mounted) return;
     if (result == null || result.isEmpty) {
       _detected = false;
-      await _controller.start();
+      try {
+        await _controller.start();
+      } catch (_) {}
       return;
     }
 
     // Also beep for manual entry confirmation
     await BeepPlayer.instance.playBeep();
-    if (mounted)
+    if (mounted) {
       Navigator.of(context).pop(
         widget.returnMethod ? {'value': result, 'method': 'ManualQr'} : result,
       );
+    }
   }
 
   @override
