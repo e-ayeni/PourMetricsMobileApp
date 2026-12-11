@@ -1270,17 +1270,13 @@ class MethodChannelPpBluetoothKitFlutter extends PPBluetoothKitFlutterPlatform {
       PPBluetoothKitLogger.i('deviceMac 为空');
       return false;
     }
-    if (deviceName == null || deviceName.isEmpty) {
-      PPBluetoothKitLogger.i('deviceName 为空');
-      return false;
-    }
 
     try {
       final ret = await _bleChannel
           .invokeMethod<Map>('receiveBroadcastData', <String, dynamic>{
         'peripheralType': peripheralType,
         'deviceMac': deviceMac,
-        'deviceName': deviceName
+        'deviceName': deviceName ?? ''
       });
 
       final retJson = ret?.cast<String, dynamic>();
@@ -1307,17 +1303,13 @@ class MethodChannelPpBluetoothKitFlutter extends PPBluetoothKitFlutterPlatform {
       PPBluetoothKitLogger.i('deviceMac 为空');
       return false;
     }
-    if (deviceName == null || deviceName.isEmpty) {
-      PPBluetoothKitLogger.i('deviceName 为空');
-      return false;
-    }
 
     try {
       final ret = await _bleChannel
           .invokeMethod<Map>('unReceiveBroadcastData', <String, dynamic>{
         'peripheralType': peripheralType,
         'deviceMac': deviceMac,
-        'deviceName': deviceName
+        'deviceName': deviceName ?? ''
       });
 
       final retJson = ret?.cast<String, dynamic>();
