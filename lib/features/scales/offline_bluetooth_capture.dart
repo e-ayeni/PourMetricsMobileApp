@@ -82,6 +82,8 @@ class OfflineBluetoothCapture extends ChangeNotifier {
         weights.last - weights.first <= 1.5;
   }
 
+  String? get productId => _bottle?['productId'] as String?;
+
   double? get quantity {
     if (_bottle == null || grams == null) return null;
     final tare = (_bottle!['tareG'] as num).toDouble() + accessoryOffsetG,
@@ -457,6 +459,13 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       busy = false;
       _changed();
     }
+  }
+
+  void cancelPlacement() {
+    if (!hasPlacement || awaitingRemoval || busy) return;
+    _clear();
+    error = null;
+    _changed();
   }
 
   void _clear() {

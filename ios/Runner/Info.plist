@@ -9,7 +9,9 @@
 		<string>remote-notification</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>PourMetrics uses the camera to scan bottle barcodes and device QR codes.</string>
+	<string>PourMetrics uses the camera to scan bottle barcodes, device QR codes, and attach optional shelf photos during stock counts.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>PourMetrics can attach shelf photos from your library during stock counts.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>PourMetrics needs Bluetooth to connect to your weighing scale for bottle stock counts.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>

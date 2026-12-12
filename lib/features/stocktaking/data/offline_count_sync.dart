@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -129,6 +130,62 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
     ); // Acceptance becomes visible only after this commit.
     _changed();
   });
+  String _newId() {
+    final bytes = List.generate(16, (_) => Random.secure().nextInt(256));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Future<void> saveSealedCount({
+    required String sessionId,
+    required String productId,
+    required String productName,
+    required double bottleVolumeMl,
+    required int quantity,
+    String? reason,
+    String? photoBase64,
+    String? photoContentType,
+    bool clearPhoto = false,
+  }) async {
+    await _serial(() async {
+      final scope = await _scope();
+      final s = await _state(scope);
+      final rows = List<dynamic>.from(s['commands'] as List);
+      rows.removeWhere(
+        (r) =>
+            r['kind'] == 'sealed' &&
+            r['sessionId'] == sessionId &&
+            (r['payload'] as Map?)?['productId'] == productId &&
+            r['status'] != 'synced',
+      );
+      rows.add({
+        'kind': 'sealed',
+        'sessionId': sessionId,
+        'payload': {
+          'commandId': _newId(),
+          'productId': productId,
+          'productName': productName,
+          'quantity': quantity,
+          if (reason != null && reason.trim().isNotEmpty)
+            'reason': reason.trim(),
+          if (photoBase64 != null && photoBase64.isNotEmpty)
+            'photoBase64': photoBase64,
+          if (photoContentType != null && photoContentType.isNotEmpty)
+            'photoContentType': photoContentType,
+          if (clearPhoto) 'clearPhoto': true,
+        },
+        'quantityMl': quantity * bottleVolumeMl,
+        'status': 'pending',
+      });
+      s['commands'] = rows;
+      await store.write('count-queue:$scope', s);
+      _changed();
+    });
+    await sync();
+  }
+
   Future<void> removed(String command, Map<String, dynamic> sample) =>
       _serial(() async {
         final scope = await _scope();
@@ -191,10 +248,14 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
       for (final raw in s['commands'] as List) {
         final row = Map<String, dynamic>.from(raw as Map),
             payload = Map<String, dynamic>.from(row['payload'] as Map);
+        final isSealed = row['kind'] == 'sealed';
         final isProductMode =
+            !isSealed &&
             payload['productId'] != null &&
             payload['bottleId'] == '00000000-0000-0000-0000-000000000000';
-        final bottle = isProductMode
+        final bottle = isSealed
+            ? '${row['sessionId']}:sealed:${payload['productId']}'
+            : isProductMode
             ? '${row['sessionId']}:cmd:${payload['commandId']}'
             : '${row['sessionId']}:${payload['bottleId']}';
         if (row['status'] == 'blocked' || row['status'] == 'awaitingRemoval') {
@@ -209,12 +270,28 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
         String status = review ? 'discarded' : 'synced';
         String? issue;
         try {
-          await dio.post(
-            '/stocktakes/sessions/${row['sessionId']}/${review ? 'offline-review' : 'offline-accept'}',
-            data: review
-                ? {'command': payload, 'reason': row['reviewReason']}
-                : payload,
-          );
+          if (isSealed) {
+            await dio.post(
+              '/stocktakes/sessions/${row['sessionId']}/sealed',
+              data: {
+                'productId': payload['productId'],
+                'quantity': payload['quantity'],
+                if (payload['reason'] != null) 'reason': payload['reason'],
+                if (payload['photoBase64'] != null)
+                  'photoBase64': payload['photoBase64'],
+                if (payload['photoContentType'] != null)
+                  'photoContentType': payload['photoContentType'],
+                if (payload['clearPhoto'] == true) 'clearPhoto': true,
+              },
+            );
+          } else {
+            await dio.post(
+              '/stocktakes/sessions/${row['sessionId']}/${review ? 'offline-review' : 'offline-accept'}',
+              data: review
+                  ? {'command': payload, 'reason': row['reviewReason']}
+                  : payload,
+            );
+          }
         } catch (e) {
           if (transientCountError(e)) return;
           if (e is DioException &&
@@ -339,6 +416,89 @@ class OfflineCountSync extends ChangeNotifier with WidgetsBindingObserver {
             (copy['_countOfflineCache'] == true || r['status'] != 'synced'),
       )) {
         final payload = command['payload'] as Map;
+        if (command['kind'] == 'sealed') {
+          final entries = session['entries'] as List;
+          final productId = payload['productId'];
+          final qty = (payload['quantity'] as num?)?.toInt() ?? 0;
+          final existingSealed = entries
+              .where(
+                (e) =>
+                    e['productId'] == productId &&
+                    e['entryKind'] == 'SealedCount',
+              )
+              .firstOrNull;
+          if (qty == 0) {
+            if (existingSealed != null) entries.remove(existingSealed);
+            continue;
+          }
+          final placeholders = entries
+              .where(
+                (e) =>
+                    e['productId'] == productId &&
+                    e['bottleId'] == null &&
+                    (e['quantityMl'] == null ||
+                        e['entryKind'] == 'ConfirmedEmpty') &&
+                    (existingSealed == null ||
+                        e['id'] != existingSealed['id']),
+              )
+              .toList();
+          final expMl = placeholders
+              .map((p) => p['expectedQuantityMl'])
+              .where((v) => v != null)
+              .firstOrNull;
+          final expSealed = placeholders
+              .map((p) => p['expectedSealedQuantity'])
+              .where((v) => v != null)
+              .firstOrNull;
+          final expOpen = placeholders
+              .map((p) => p['expectedOpenCount'])
+              .where((v) => v != null)
+              .firstOrNull;
+          for (final p in placeholders) {
+            entries.remove(p);
+          }
+          final nextHasPhoto = payload['photoBase64'] != null
+              ? true
+              : payload['clearPhoto'] == true
+              ? false
+              : (existingSealed?['hasPhoto'] == true);
+          if (existingSealed != null) {
+            existingSealed['sealedQuantity'] = qty;
+            existingSealed['quantityMl'] = command['quantityMl'];
+            existingSealed['source'] = 'SealedCountOffline';
+            existingSealed['hasPhoto'] = nextHasPhoto;
+            if (payload['reason'] != null) {
+              existingSealed['exceptionReason'] = payload['reason'];
+            }
+            if (payload['photoBase64'] != null) {
+              existingSealed['_localPhotoBase64'] = payload['photoBase64'];
+            } else if (payload['clearPhoto'] == true) {
+              existingSealed.remove('_localPhotoBase64');
+            }
+          } else {
+            entries.add({
+              'id': payload['commandId'],
+              'bottleId': null,
+              'productId': productId,
+              'productName': payload['productName'] ?? 'Product',
+              'tag': '',
+              'quantityMl': command['quantityMl'],
+              'source': 'SealedCountOffline',
+              'entryKind': 'SealedCount',
+              'sealedQuantity': qty,
+              'unitSequence': 0,
+              'expectedQuantityMl': expMl,
+              'expectedSealedQuantity': expSealed,
+              'expectedOpenCount': expOpen,
+              'hasPhoto': nextHasPhoto,
+              if (payload['reason'] != null)
+                'exceptionReason': payload['reason'],
+              if (payload['photoBase64'] != null)
+                '_localPhotoBase64': payload['photoBase64'],
+            });
+          }
+          continue;
+        }
         final isProductMode =
             payload['productId'] != null &&
             payload['bottleId'] == '00000000-0000-0000-0000-000000000000';

@@ -37,6 +37,7 @@ dependencies:
 
   # Barcode / QR scanning
   mobile_scanner: ^7.5.0
+  image_picker: ^1.1.2
 
   # Audio — beep on scan
   audioplayers: ^6.1.0

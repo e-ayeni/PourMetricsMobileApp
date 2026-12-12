@@ -541,6 +541,23 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                     child: const Text('Accept & Next'),
                   ),
                 ],
+                if (!c.awaitingRemoval &&
+                    !c.busy &&
+                    widget.onRecordSealed != null &&
+                    c.productId != null) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () {
+                      final pid = c.productId;
+                      c.cancelPlacement();
+                      if (pid != null) {
+                        widget.onRecordSealed!({'id': pid});
+                      }
+                    },
+                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                    label: const Text('Unopened? Count as sealed instead'),
+                  ),
+                ],
                 if (c.awaitingRemoval &&
                     scale.lastReading?.platformEmpty == true) ...[
                   const SizedBox(height: 12),
@@ -575,7 +592,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                         subtitle: Text(
                           row['status'] == 'reviewPending'
                               ? 'Review decision awaiting sync.'
-                              : '${_bottleLabel(row['payload']['bottleId'] as String?)} · ${row['issue'] ?? 'Retry or review before finalising.'}',
+                              : '${(row['payload']['productName'] as String?) ?? _bottleLabel(row['payload']['bottleId'] as String?)} · ${row['issue'] ?? 'Retry or review before finalising.'}',
                         ),
                         onTap: () => showDetailsDialog(
                           context,

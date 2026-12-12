@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/dio_provider.dart';
@@ -135,12 +136,33 @@ class StocktakeRepository {
   Future<void> recordSealedCount(
     String sessionId,
     String productId,
-    int quantity,
-  ) async {
+    int quantity, {
+    String? reason,
+    String? photoBase64,
+    String? photoContentType,
+    bool clearPhoto = false,
+  }) async {
     await dio.post(
       '/stocktakes/sessions/$sessionId/sealed',
-      data: {'productId': productId, 'quantity': quantity},
+      data: {
+        'productId': productId,
+        'quantity': quantity,
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+        if (photoBase64 != null && photoBase64.isNotEmpty)
+          'photoBase64': photoBase64,
+        if (photoContentType != null && photoContentType.isNotEmpty)
+          'photoContentType': photoContentType,
+        if (clearPhoto) 'clearPhoto': true,
+      },
     );
+  }
+
+  Future<Uint8List> entryPhoto(String entryId) async {
+    final res = await dio.get<List<int>>(
+      '/stocktakes/entries/$entryId/photo',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(res.data ?? const <int>[]);
   }
 
   Future<void> confirmProductEmpty(
