@@ -25,24 +25,16 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
 
   void _initFrom(Map<String, dynamic> config) {
     _enabled ??= config['enabled'] as bool? ?? true;
-    if (_oversizeMl == null) {
-      _oversizeMl =
-          (config['oversizeThresholdMl'] as num?)?.toDouble() ?? 50.0;
-    }
-    if (_afterHoursStart == null) {
-      _afterHoursStart = _parseTime(
-          config['afterHoursStart'] as String? ?? '23:00');
-    }
-    if (_afterHoursEnd == null) {
-      _afterHoursEnd = _parseTime(
-          config['afterHoursEnd'] as String? ?? '06:00');
-    }
+    _oversizeMl ??= (config['oversizeThresholdMl'] as num?)?.toDouble() ?? 50.0;
+    _afterHoursStart ??=
+        _parseTime(config['afterHoursStart'] as String? ?? '23:00');
+    _afterHoursEnd ??=
+        _parseTime(config['afterHoursEnd'] as String? ?? '06:00');
   }
 
   TimeOfDay _parseTime(String hhmm) {
     final parts = hhmm.split(':');
-    return TimeOfDay(
-        hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+    return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
   }
 
   String _formatTime(TimeOfDay t) =>
@@ -62,19 +54,13 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
       );
       if (!mounted) return;
       ref.invalidate(alertConfigProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text('Alert settings saved'),
-            backgroundColor: context.pm.success),
-      );
+      showPmSnack(context, 'Alert settings saved', tone: PmTone.success);
       Navigator.of(context).pop();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text('Failed to save'),
-            backgroundColor: context.pm.danger),
-      );
+      showPmSnack(
+          context, 'Could not save. Check your connection and try again.',
+          tone: PmTone.danger);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -87,43 +73,35 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Alert settings'),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: context.pm.actionStrong))
-                : Text('Save',
-                    style: TextStyle(
-                        color: context.pm.actionStrong,
-                        fontWeight: FontWeight.w700)),
-          ),
-        ],
       ),
+      bottomNavigationBar: PmActionBar(children: [
+        FilledButton(
+          style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(PmSize.controlLg)),
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Saving…' : 'Save alert settings'),
+        ),
+      ]),
       body: configAsync.when(
         loading: () => Center(child: PourLoadingIndicator()),
         error: (e, _) => ErrorView(
-          message: 'Failed to load config',
+          message:
+              'Could not load alert settings. Check your connection and try again.',
           onRetry: () => ref.invalidate(alertConfigProvider),
         ),
         data: (config) {
           _initFrom(config);
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(PmSpace.s4),
             children: [
               // ── Master toggle ───────────────────────────────────────────
-              Card(
+              PmCard(
+                padding: EdgeInsets.zero,
                 child: SwitchListTile(
                   value: _enabled ?? true,
                   onChanged: (v) => setState(() => _enabled = v),
-                  title: Text('Alerts enabled',
-                      style: PmText.subtitle),
-                  subtitle: Text('Turn off to silence all alerts',
-                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                  activeColor: context.pm.actionStrong,
+                  title: const Text('Alerts on'),
+                  subtitle: const Text('Turn off to silence every alert'),
                 ),
               ),
 
@@ -138,16 +116,14 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                     Row(
                       children: [
                         Text(
-                          '${_oversizeMl?.round() ?? 50} ml',
-                          style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w700,
-                              color: context.pm.actionStrong),
+                          PmFormat.ml(_oversizeMl ?? 50),
+                          style: PmText.metricLg,
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'triggers an alert',
-                          style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
+                          'or more in one pour raises an alert',
+                          style: PmText.bodySm
+                              .copyWith(color: context.pm.inkMuted),
                         ),
                       ],
                     ),
@@ -156,7 +132,6 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                       min: 20,
                       max: 120,
                       divisions: 20,
-                      activeColor: context.pm.actionStrong,
                       onChanged: (_enabled ?? true)
                           ? (v) => setState(() => _oversizeMl = v)
                           : null,
@@ -164,8 +139,12 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('20 ml', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                        Text('120 ml', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+                        Text('20 ml',
+                            style: PmText.bodySm
+                                .copyWith(color: context.pm.inkMuted)),
+                        Text('120 ml',
+                            style: PmText.bodySm
+                                .copyWith(color: context.pm.inkMuted)),
                       ],
                     ),
                   ],
@@ -176,23 +155,23 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
 
               // ── After-hours window ──────────────────────────────────────
               _Section(
-                title: 'After-Hours Window',
+                title: 'After-hours window',
                 child: Column(
                   children: [
                     _TimePicker(
                       label: 'Starts at',
-                      time: _afterHoursStart ?? const TimeOfDay(hour: 23, minute: 0),
+                      time: _afterHoursStart ??
+                          const TimeOfDay(hour: 23, minute: 0),
                       enabled: _enabled ?? true,
-                      onChanged: (t) =>
-                          setState(() => _afterHoursStart = t),
+                      onChanged: (t) => setState(() => _afterHoursStart = t),
                     ),
                     const SizedBox(height: 12),
                     _TimePicker(
                       label: 'Ends at',
-                      time: _afterHoursEnd ?? const TimeOfDay(hour: 6, minute: 0),
+                      time:
+                          _afterHoursEnd ?? const TimeOfDay(hour: 6, minute: 0),
                       enabled: _enabled ?? true,
-                      onChanged: (t) =>
-                          setState(() => _afterHoursEnd = t),
+                      onChanged: (t) => setState(() => _afterHoursEnd = t),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -205,7 +184,8 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                             'Pours between ${_formatTime(_afterHoursStart ?? const TimeOfDay(hour: 23, minute: 0))} '
                             'and ${_formatTime(_afterHoursEnd ?? const TimeOfDay(hour: 6, minute: 0))} '
                             'will be flagged.',
-                            style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
+                            style: PmText.bodySm
+                                .copyWith(color: context.pm.inkMuted),
                           ),
                         ),
                       ],
@@ -230,17 +210,14 @@ class _Section extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: PmText.subtitle),
-              const SizedBox(height: 14),
-              child,
-            ],
-          ),
+  Widget build(BuildContext context) => PmCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: PmText.subtitle),
+            const SizedBox(height: PmSpace.s3),
+            child,
+          ],
         ),
       );
 }
@@ -259,58 +236,20 @@ class _TimePicker extends StatelessWidget {
   final ValueChanged<TimeOfDay> onChanged;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: enabled
-            ? () async {
-                final picked = await showTimePicker(
-                  context: context,
-                  initialTime: time,
-                  builder: (context, child) => Theme(
-                    data: Theme.of(context).copyWith(
-                      colorScheme: Theme.of(context)
-                          .colorScheme
-                          .copyWith(primary: context.pm.actionStrong),
-                    ),
-                    child: child!,
-                  ),
-                );
-                if (picked != null) onChanged(picked);
-              }
-            : null,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: enabled ? context.pm.actionTint : context.pm.border,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.access_time,
-                  size: 18,
-                  color: enabled
-                      ? context.pm.actionStrong
-                      : context.pm.inkMuted),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(label,
-                    style: PmText.body.copyWith(
-                        color: enabled
-                            ? context.pm.actionStrong
-                            : context.pm.inkMuted)),
-              ),
-              Text(
-                time.format(context),
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: enabled
-                      ? context.pm.actionStrong
-                      : context.pm.inkMuted,
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => PmListGroup(children: [
+        PmListRow(
+          leading: Icon(Icons.access_time,
+              color: enabled ? context.pm.ink : context.pm.inkMuted),
+          title: label,
+          trailing: Text(time.format(context), style: PmText.metricMd),
+          showChevron: false,
+          onTap: enabled
+              ? () async {
+                  final picked =
+                      await showTimePicker(context: context, initialTime: time);
+                  if (picked != null) onChanged(picked);
+                }
+              : null,
         ),
-      );
+      ]);
 }

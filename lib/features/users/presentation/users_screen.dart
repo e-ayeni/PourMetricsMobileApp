@@ -22,35 +22,61 @@ class UsersScreen extends ConsumerWidget {
         title: const Text('Team'),
         actions: [
           IconButton(
+            tooltip: 'Refresh team',
             icon: const Icon(Icons.refresh),
             onPressed: () => ref.invalidate(usersListProvider),
           ),
-          IconButton(
-            icon: const Icon(Icons.person_add_outlined),
-            tooltip: 'Invite user',
-            onPressed: () => _showInviteDialog(context, ref),
-          ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showInviteDialog(context, ref),
+        icon: const Icon(Icons.person_add_outlined),
+        label: const Text('Invite staff'),
       ),
       body: usersAsync.when(
         loading: () => Center(child: PourLoadingIndicator()),
         error: (e, _) => ErrorView(
-          message: 'Failed to load team',
+          message:
+              'Could not load the team. Check your connection and try again.',
           onRetry: () => ref.invalidate(usersListProvider),
         ),
-        data: (users) => RefreshIndicator(
-          onRefresh: () async => ref.invalidate(usersListProvider),
-          child: users.isEmpty
-              ? Center(
-                  child: Text('No users found', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: users.length,
-                  itemBuilder: (_, i) =>
-                      _UserTile(data: users[i] as Map<String, dynamic>),
-                ),
-        ),
+        data: (users) {
+          final list = users.cast<Map<String, dynamic>>();
+          final active = list.where((u) => u['isActive'] != false).toList();
+          final inactive = list.where((u) => u['isActive'] == false).toList();
+          return RefreshIndicator(
+            onRefresh: () async => ref.invalidate(usersListProvider),
+            child: list.isEmpty
+                ? ListView(children: [
+                    const SizedBox(height: PmSpace.s8),
+                    PmEmptyState(
+                      title: 'Just you so far',
+                      message:
+                          'Invite staff so they can count and receive stock.',
+                      icon: Icons.people_outline,
+                      actionLabel: 'Invite staff',
+                      onAction: () => _showInviteDialog(context, ref),
+                    ),
+                  ])
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                        PmSpace.s4, PmSpace.s2, PmSpace.s4, 96),
+                    children: [
+                      PmSectionHeader('Active · ${active.length}'),
+                      PmListGroup(children: [
+                        for (final u in active) _UserTile(data: u),
+                      ]),
+                      if (inactive.isNotEmpty) ...[
+                        const SizedBox(height: PmSpace.s4),
+                        PmSectionHeader('No access · ${inactive.length}'),
+                        PmListGroup(children: [
+                          for (final u in inactive) _UserTile(data: u),
+                        ]),
+                      ],
+                    ],
+                  ),
+          );
+        },
       ),
     );
   }
@@ -85,100 +111,78 @@ class _UserTile extends ConsumerWidget {
     ].where((s) => s.isNotEmpty).join(' ');
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : '?';
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
+    final c = context.pm;
+    return PmListRow(
+      leading: CircleAvatar(
+        backgroundColor: isActive ? c.surfaceInverse : c.surfaceSunken,
+        child: Text(
+          initial,
+          style:
+              PmText.label.copyWith(color: isActive ? c.onInverse : c.inkMuted),
+        ),
+      ),
+      title: displayName.isNotEmpty ? displayName : email,
+      subtitle: displayName.isNotEmpty ? email : null,
+      trailing: PmStatusChip(
+        label: isActive ? role : 'No access',
+        tone: isActive
+            ? (role == 'Admin' ? PmTone.attention : PmTone.neutral)
+            : PmTone.danger,
+        icon: isActive ? Icons.badge_outlined : Icons.block,
+      ),
+      onTap: () => _sheet(context, ref, id, role, isActive,
+          displayName.isNotEmpty ? displayName : email),
+    );
+  }
+
+  Future<void> _sheet(BuildContext context, WidgetRef ref, String id,
+      String role, bool isActive, String name) async {
+    final admin = ['Admin', 'SuperAdmin'].contains(role);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            CircleAvatar(
-              backgroundColor: isActive
-                  ? context.pm.actionTint
-                  : context.pm.border,
-              child: Text(
-                initial,
-                style: TextStyle(
-                  color: isActive ? context.pm.actionStrong : context.pm.inkMuted,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  PmSpace.s5, 0, PmSpace.s5, PmSpace.s2),
+              child: Text(name, style: PmText.title),
             ),
-            SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        displayName.isNotEmpty ? displayName : email,
-                        style: PmText.body,
-                      ),
-                      if (!isActive) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: context.pm.danger.withAlpha(20),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            'Inactive',
-                            style: PmText.overline.copyWith(
-                              color: context.pm.danger,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  Text(email, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                ],
+            if (isActive)
+              ListTile(
+                leading: const Icon(Icons.badge_outlined),
+                title: const Text('Change role'),
+                subtitle: Text(role),
+                onTap: () => Navigator.pop(sheet, 'role'),
               ),
-            ),
-            // Role dropdown
-            _RoleDropdown(userId: id, currentRole: role, isActive: isActive),
-            // Deactivate / reactivate menu
-            PopupMenuButton<String>(
-              icon: Icon(
-                Icons.more_vert,
-                color: context.pm.inkMuted,
-                size: 20,
+            if (isActive && !admin)
+              ListTile(
+                leading: const Icon(Icons.tune),
+                title: const Text('Permissions'),
+                subtitle: const Text('What this person can do'),
+                onTap: () => Navigator.pop(sheet, 'permissions'),
               ),
-              onSelected: (action) =>
-                  _handleAction(context, ref, id, action, isActive),
-              itemBuilder: (_) => [
-                if (isActive && !['Admin', 'SuperAdmin'].contains(role))
-                  const PopupMenuItem(
-                    value: 'permissions',
-                    child: Text('Permissions'),
-                  ),
-                if (isActive)
-                  PopupMenuItem(
-                    value: isActive ? 'deactivate' : 'reactivate',
-                    child: Row(
-                      children: [
-                        Icon(
-                          isActive
-                              ? Icons.block_outlined
-                              : Icons.check_circle_outline,
-                          color: isActive ? context.pm.danger : context.pm.success,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(isActive ? 'Deactivate' : 'Reactivate'),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+            if (isActive)
+              ListTile(
+                leading: Icon(Icons.block_outlined, color: sheet.pm.danger),
+                title: Text('Remove access',
+                    style: TextStyle(color: sheet.pm.danger)),
+                onTap: () => Navigator.pop(sheet, 'deactivate'),
+              ),
+            const SizedBox(height: PmSpace.s2),
           ],
         ),
       ),
     );
+    if (choice == null || !context.mounted) return;
+    if (choice == 'role') {
+      _RoleDropdown(userId: id, currentRole: role, isActive: isActive)
+          ._showRolePicker(context, ref);
+      return;
+    }
+    await _handleAction(context, ref, id, choice, isActive);
   }
 
   Future<void> _handleAction(
@@ -199,12 +203,12 @@ class _UserTile extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          action == 'deactivate' ? 'Deactivate user?' : 'Reactivate user?',
+          action == 'deactivate' ? 'Remove access?' : 'Give access back?',
         ),
         content: Text(
           action == 'deactivate'
-              ? 'This user will lose access immediately.'
-              : 'This user will regain access.',
+              ? 'They are signed out straight away and cannot sign in again.'
+              : 'They can sign in again.',
         ),
         actions: [
           TextButton(
@@ -214,7 +218,7 @@ class _UserTile extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
-              action == 'deactivate' ? 'Deactivate' : 'Reactivate',
+              action == 'deactivate' ? 'Remove access' : 'Give access',
               style: TextStyle(
                 color: action == 'deactivate'
                     ? context.pm.danger
@@ -231,12 +235,9 @@ class _UserTile extends ConsumerWidget {
       ref.invalidate(usersListProvider);
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Action failed'),
-            backgroundColor: context.pm.danger,
-          ),
-        );
+        showPmSnack(
+            context, 'That did not work. Check your connection and try again.',
+            tone: PmTone.danger);
       }
     }
   }
@@ -256,11 +257,11 @@ class _RoleDropdown extends ConsumerWidget {
   final bool isActive;
 
   Color _roleColor(BuildContext context, String role) => switch (role) {
-    'Admin' => context.pm.danger,
-    'Manager' => context.pm.actionStrong,
-    'Bartender' => context.pm.actionStrong,
-    _ => context.pm.inkMuted,
-  };
+        'Admin' => context.pm.danger,
+        'Manager' => context.pm.actionStrong,
+        'Bartender' => context.pm.actionStrong,
+        _ => context.pm.inkMuted,
+      };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -275,7 +276,8 @@ class _RoleDropdown extends ConsumerWidget {
             decoration: BoxDecoration(
               color: _roleColor(context, currentRole).withAlpha(20),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: _roleColor(context, currentRole).withAlpha(60)),
+              border: Border.all(
+                  color: _roleColor(context, currentRole).withAlpha(60)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -326,21 +328,16 @@ class _RoleDropdown extends ConsumerWidget {
                     Navigator.pop(ctx);
                     if (v == currentRole) return;
                     try {
-                      await ref
-                          .read(dioProvider)
-                          .put(
-                            '${ApiConstants.users}/$userId/role',
-                            data: {'role': v},
-                          );
+                      await ref.read(dioProvider).put(
+                        '${ApiConstants.users}/$userId/role',
+                        data: {'role': v},
+                      );
                       ref.invalidate(usersListProvider);
                     } catch (_) {
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Failed to update role'),
-                            backgroundColor: context.pm.danger,
-                          ),
-                        );
+                        showPmSnack(context,
+                            'Could not change the role. Check your connection and try again.',
+                            tone: PmTone.danger);
                       }
                     }
                   },
@@ -382,40 +379,28 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
     if (email.isEmpty ||
         !email.contains('@') ||
         _nameCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a name and valid email')),
-      );
+      showPmSnack(context, 'Enter a name and a full email address.');
       return;
     }
     setState(() => _sending = true);
     try {
-      await ref
-          .read(dioProvider)
-          .post(
-            '${ApiConstants.users}/invite',
-            data: {
-              'email': email,
-              'name': _nameCtrl.text.trim(),
-              'role': _selectedRole,
-            },
-          );
+      await ref.read(dioProvider).post(
+        '${ApiConstants.users}/invite',
+        data: {
+          'email': email,
+          'name': _nameCtrl.text.trim(),
+          'role': _selectedRole,
+        },
+      );
       if (!mounted) return;
       ref.invalidate(usersListProvider);
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Invite sent to $email'),
-          backgroundColor: context.pm.success,
-        ),
-      );
+      showPmSnack(context, 'Invite sent to $email', tone: PmTone.success);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to send invite'),
-          backgroundColor: context.pm.danger,
-        ),
-      );
+      showPmSnack(context,
+          'Could not send the invite. Check your connection and try again.',
+          tone: PmTone.danger);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -444,7 +429,8 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
             decoration: const InputDecoration(labelText: 'Name'),
           ),
           const SizedBox(height: 16),
-          Text('Role', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+          Text('Role',
+              style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: _selectedRole,

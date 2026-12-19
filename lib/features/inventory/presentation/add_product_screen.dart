@@ -464,9 +464,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
   void _showError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: context.pm.danger),
-    );
+    showPmSnack(context, message, tone: PmTone.danger);
   }
 
   bool _positive(String value) => (double.tryParse(value) ?? 0) > 0;

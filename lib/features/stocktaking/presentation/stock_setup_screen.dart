@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/widgets/ux_helpers.dart';
 import '../../auth/providers/permissions_provider.dart';
@@ -78,9 +79,7 @@ class _StockSetupState extends ConsumerState<StockSetupScreen> {
       await action();
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(savedMessage)));
+        showPmSnack(context, savedMessage, tone: PmTone.success);
       }
     } catch (e) {
       if (mounted) setState(() => _error = stocktakeError(e));

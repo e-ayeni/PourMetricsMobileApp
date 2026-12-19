@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../core/ui/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/ux_helpers.dart';
@@ -207,9 +208,7 @@ class _BottleTarePanelState extends ConsumerState<BottleTarePanel> {
       await widget.onSaved();
       if (!mounted) return;
       _loadHistory();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Empty bottle weight saved')),
-      );
+      showPmSnack(context, 'Empty bottle weight saved');
     } catch (e) {
       // An uncertain network result retains the exact command ID/evidence for an idempotent retry.
       if (e is DioException &&

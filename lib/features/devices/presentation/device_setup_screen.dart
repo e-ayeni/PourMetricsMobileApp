@@ -66,9 +66,7 @@ class DeviceSetupScreen extends StatelessWidget {
             highlight: _portalIp,
             onHighlightTap: () {
               Clipboard.setData(const ClipboardData(text: _portalIp));
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('IP address copied')),
-              );
+              showPmSnack(context, 'IP address copied');
             },
             highlightNote: 'Tap to copy',
           ),

@@ -125,9 +125,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
 
   void _fail(String message) {
     setState(() => _error = message);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    showPmSnack(context, message, tone: PmTone.danger);
   }
 
   Future<void> _run(Future<void> Function() action) async {

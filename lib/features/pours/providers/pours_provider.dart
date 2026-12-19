@@ -79,13 +79,13 @@ class PoursQuery {
 
 // ── Providers ─────────────────────────────────────────────────────────────────
 
-final poursFilterProvider = StateProvider<PoursFilter>((ref) => PoursFilter.today());
+final poursFilterProvider =
+    StateProvider<PoursFilter>((ref) => PoursFilter.today());
 
 final poursPageProvider = StateProvider<int>((ref) => 1);
 
-final poursListProvider =
-    FutureProvider.autoDispose.family<List<dynamic>, PoursQuery>(
-        (ref, query) async {
+final poursListProvider = FutureProvider.autoDispose
+    .family<List<dynamic>, PoursQuery>((ref, query) async {
   final dio = ref.watch(dioProvider);
   final params = <String, dynamic>{
     'from': query.filter.from.toIso8601String(),

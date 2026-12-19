@@ -62,20 +62,10 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
           .updateBottle(widget.bottleId, changes);
       if (!mounted) return;
       setState(() => _editing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Bottle updated'),
-          backgroundColor: context.pm.success,
-        ),
-      );
+      showPmSnack(context, 'Bottle updated', tone: PmTone.success);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save'),
-          backgroundColor: context.pm.danger,
-        ),
-      );
+      showPmSnack(context, 'Could not save. Check your connection and try again.', tone: PmTone.danger);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -113,12 +103,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
       context.pop();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to retire bottle'),
-          backgroundColor: context.pm.danger,
-        ),
-      );
+      showPmSnack(context, 'Could not retire the bottle. Check your connection and try again.', tone: PmTone.danger);
     }
   }
 
@@ -356,22 +341,10 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                         _data = null;
                         _loadFuture = _fetchBottle();
                       });
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Moved to $target.'),
-                          backgroundColor: context.pm.success,
-                        ),
-                      );
+                      showPmSnack(context, 'Moved to $target.', tone: PmTone.success);
                     } catch (_) {
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Could not move bottle. Check your connection and try again.',
-                          ),
-                          backgroundColor: context.pm.danger,
-                        ),
-                      );
+                      showPmSnack(context, 'Could not move bottle. Check your connection and try again.', tone: PmTone.danger);
                     }
                   },
                 ),

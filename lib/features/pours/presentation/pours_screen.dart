@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/ui/ui.dart';
+import '../../../core/utils/money.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/widgets/error_view.dart';
@@ -15,8 +16,9 @@ class PoursScreen extends ConsumerWidget {
     final page = ref.watch(poursPageProvider);
     final query = PoursQuery(filter: filter, page: page);
     final poursAsync = ref.watch(poursListProvider(query));
-    final hasActiveFilter =
-        filter.preset != DatePreset.today || filter.oversizeOnly || filter.afterHoursOnly;
+    final hasActiveFilter = filter.preset != DatePreset.today ||
+        filter.oversizeOnly ||
+        filter.afterHoursOnly;
 
     return Scaffold(
       appBar: AppBar(
@@ -32,6 +34,7 @@ class PoursScreen extends ConsumerWidget {
             onPressed: () => _showFilterSheet(context, ref, filter),
           ),
           IconButton(
+            tooltip: 'Refresh pours',
             icon: const Icon(Icons.refresh),
             onPressed: () {
               ref.invalidate(poursListProvider);
@@ -45,10 +48,10 @@ class PoursScreen extends ConsumerWidget {
           _ActiveFilterBar(filter: filter, ref: ref),
           Expanded(
             child: poursAsync.when(
-              loading: () =>
-                  Center(child: PourLoadingIndicator()),
+              loading: () => Center(child: PourLoadingIndicator()),
               error: (e, _) => ErrorView(
-                message: 'Failed to load pour events',
+                message:
+                    'Could not load pours. Check your connection and try again.',
                 onRetry: () => ref.invalidate(poursListProvider),
               ),
               data: (pours) => RefreshIndicator(
@@ -57,14 +60,23 @@ class PoursScreen extends ConsumerWidget {
                   ref.read(poursPageProvider.notifier).state = 1;
                 },
                 child: pours.isEmpty
-                    ? Center(
-                        child: Text('No events match your filters',
-                            style: PmText.bodySm.copyWith(color: context.pm.inkMuted)))
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                        itemCount: pours.length,
-                        itemBuilder: (context, i) => _PourEventTile(
-                            data: pours[i] as Map<String, dynamic>),
+                    ? ListView(children: const [
+                        SizedBox(height: PmSpace.s8),
+                        PmEmptyState(
+                          title: 'No pours here',
+                          message: 'Nothing matches these filters.',
+                          icon: Icons.local_bar_outlined,
+                        ),
+                      ])
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(
+                            PmSpace.s4, PmSpace.s2, PmSpace.s4, PmSpace.s4),
+                        children: [
+                          PmListGroup(children: [
+                            for (final p in pours.cast<Map<String, dynamic>>())
+                              _PourEventTile(data: p),
+                          ]),
+                        ],
                       ),
               ),
             ),
@@ -80,8 +92,6 @@ class PoursScreen extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => _FilterSheet(current: current, ref: ref),
     );
   }
@@ -117,14 +127,21 @@ class _ActiveFilterBar extends StatelessWidget {
           Icon(Icons.calendar_today_outlined,
               size: 14, color: context.pm.inkMuted),
           SizedBox(width: 6),
-          Text(dateLabel, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+          Text(dateLabel,
+              style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
           if (filter.oversizeOnly) ...[
             const SizedBox(width: 8),
-            _MiniChip('Oversize', context.pm.actionStrong),
+            const PmStatusChip(
+                label: 'Oversize',
+                tone: PmTone.attention,
+                icon: Icons.priority_high),
           ],
           if (filter.afterHoursOnly) ...[
             const SizedBox(width: 8),
-            _MiniChip('After hours', context.pm.info),
+            const PmStatusChip(
+                label: 'After hours',
+                tone: PmTone.info,
+                icon: Icons.nightlight_outlined),
           ],
           const Spacer(),
           if (filter.oversizeOnly ||
@@ -142,25 +159,6 @@ class _ActiveFilterBar extends StatelessWidget {
       ),
     );
   }
-}
-
-class _MiniChip extends StatelessWidget {
-  const _MiniChip(this.label, this.color);
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: color.withAlpha(30),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: color.withAlpha(80)),
-        ),
-        child: Text(label,
-            style: PmText.overline.copyWith(color: color)),
-      );
 }
 
 // ── Filter bottom sheet ───────────────────────────────────────────────────────
@@ -219,14 +217,6 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
       firstDate: DateTime.now().subtract(const Duration(days: 365)),
       lastDate: DateTime.now(),
       initialDateRange: DateTimeRange(start: _from, end: _to),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: Theme.of(context)
-              .colorScheme
-              .copyWith(primary: context.pm.actionStrong),
-        ),
-        child: child!,
-      ),
     );
     if (picked != null) {
       setState(() {
@@ -239,7 +229,8 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
   }
 
   void _apply() {
-    widget.ref.read(poursFilterProvider.notifier).state = PoursFilter.today().copyWith(
+    widget.ref.read(poursFilterProvider.notifier).state =
+        PoursFilter.today().copyWith(
       preset: _preset,
       from: _from,
       to: _to,
@@ -259,19 +250,6 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Handle bar
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.pm.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          SizedBox(height: 20),
-
           // Date range
           Text('Date range', style: PmText.subtitle),
           const SizedBox(height: 12),
@@ -287,7 +265,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                   selected: _preset == DatePreset.yesterday,
                   onTap: () => _applyPreset(DatePreset.yesterday)),
               _PresetChip(
-                  label: 'Last 7 Days',
+                  label: 'Last 7 days',
                   selected: _preset == DatePreset.sevenDays,
                   onTap: () => _applyPreset(DatePreset.sevenDays)),
               _PresetChip(
@@ -308,21 +286,21 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
             value: _oversizeOnly,
             onChanged: (v) => setState(() => _oversizeOnly = v),
             title: const Text('Oversize pours only'),
-            activeColor: context.pm.actionStrong,
             contentPadding: EdgeInsets.zero,
           ),
           SwitchListTile(
             value: _afterHoursOnly,
             onChanged: (v) => setState(() => _afterHoursOnly = v),
             title: const Text('After hours only'),
-            activeColor: context.pm.info,
             contentPadding: EdgeInsets.zero,
           ),
 
           const SizedBox(height: 16),
-          ElevatedButton(
+          FilledButton(
+            style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(PmSize.control)),
             onPressed: _apply,
-            child: const Text('Apply filters'),
+            child: const Text('Show pours'),
           ),
         ],
       ),
@@ -343,11 +321,9 @@ class _PresetChip extends StatelessWidget {
         label: Text(label),
         selected: selected,
         onSelected: (_) => onTap(),
-        selectedColor: context.pm.actionTint,
-        checkmarkColor: context.pm.actionStrong,
-        labelStyle: TextStyle(
-          color: selected ? context.pm.actionStrong : null,
-          fontWeight: selected ? FontWeight.w600 : null,
+        showCheckmark: false,
+        labelStyle: PmText.label.copyWith(
+          color: selected ? context.pm.bg : context.pm.ink,
         ),
       );
 }
@@ -372,73 +348,31 @@ class _PourEventTile extends StatelessWidget {
         ? DateFormat('d MMM · HH:mm').format(DateTime.parse(ts).toLocal())
         : '';
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: context.pm.actionTint,
-              child:
-                  Icon(Icons.local_drink, color: context.pm.actionStrong),
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(product, style: PmText.subtitle),
-                  SizedBox(height: 2),
-                  Text(venue.isNotEmpty ? '$venue · $time' : time,
-                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                  if (isOversize || isAfterHours) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        if (isOversize)
-                          _Tag('Oversize', context.pm.actionStrong),
-                        if (isAfterHours)
-                          _Tag('After hours', context.pm.info),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text('${volume.toStringAsFixed(0)} ml',
-                    style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                Text('\$${revenue.toStringAsFixed(2)}',
-                    style: PmText.metricSm),
-              ],
-            ),
-          ],
-        ),
+    return PmListRow(
+      title: product,
+      subtitle: [
+        if (venue.isNotEmpty) venue,
+        if (time.isNotEmpty) time,
+        if (isOversize) 'Oversize',
+        if (isAfterHours) 'After hours',
+      ].join(' · '),
+      leading: isOversize || isAfterHours
+          ? Icon(
+              isOversize ? Icons.priority_high : Icons.nightlight_outlined,
+              color: isOversize ? context.pm.actionStrong : context.pm.info,
+            )
+          : Icon(Icons.local_bar_outlined, color: context.pm.inkMuted),
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PmRowValue(PmFormat.ml(volume)),
+          Text(formatMoney(revenue, data['currency'] as String?),
+              style: PmText.caption.copyWith(color: context.pm.inkMuted)),
+        ],
       ),
     );
   }
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag(this.label, this.color);
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(right: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: color.withAlpha(25),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: color.withAlpha(80)),
-        ),
-        child: Text(label, style: PmText.overline.copyWith(color: color)),
-      );
 }
 
 // ── Pagination ────────────────────────────────────────────────────────────────
@@ -466,15 +400,16 @@ class _Pagination extends ConsumerWidget {
                 ? () => ref.read(poursPageProvider.notifier).state = page - 1
                 : null,
             icon: const Icon(Icons.chevron_left),
-            label: const Text('Prev'),
+            label: const Text('Newer'),
           ),
-          Text('Page $page', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+          Text('Page $page',
+              style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
           TextButton.icon(
             onPressed: hasMore
                 ? () => ref.read(poursPageProvider.notifier).state = page + 1
                 : null,
             icon: const Icon(Icons.chevron_right),
-            label: const Text('Next'),
+            label: const Text('Older'),
           ),
         ],
       ),

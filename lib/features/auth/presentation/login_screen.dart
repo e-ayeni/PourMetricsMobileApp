@@ -37,14 +37,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     ref.listen(authProvider, (_, next) {
       if (next.hasError) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text(
-              'Sign-in failed. Check your email, password, and connection.',
-            ),
-            backgroundColor: context.pm.danger,
-          ),
-        );
+        showPmSnack(context, 'Sign-in failed. Check your email, password, and connection.', tone: PmTone.danger);
       }
     });
 

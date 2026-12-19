@@ -119,12 +119,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final empty = double.tryParse(_emptyWeightCtrl.text);
     final full = double.tryParse(_fullWeightCtrl.text);
     if (empty == null || full == null || full <= empty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Full weight must be greater than empty weight.'),
-          backgroundColor: context.pm.danger,
-        ),
-      );
+      showPmSnack(context, 'Full weight must be greater than empty weight.', tone: PmTone.danger);
       return;
     }
 
@@ -161,20 +156,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         _data = null;
         _loadFuture = _fetchProduct();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Product updated'),
-          backgroundColor: context.pm.success,
-        ),
-      );
+      showPmSnack(context, 'Product updated', tone: PmTone.success);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to save'),
-          backgroundColor: context.pm.danger,
-        ),
-      );
+      showPmSnack(context, 'Could not save. Check your connection and try again.', tone: PmTone.danger);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -318,12 +303,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         _data = null;
         _loadFuture = _fetchProduct();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Calibration saved'),
-          backgroundColor: context.pm.success,
-        ),
-      );
+      showPmSnack(context, 'Calibration saved', tone: PmTone.success);
     }
   }
 
