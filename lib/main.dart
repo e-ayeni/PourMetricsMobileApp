@@ -67,6 +67,10 @@ class _PourMetricsAppState extends ConsumerState<PourMetricsApp> {
       builder: (context, child) =>
           SessionGuard(child: child ?? const SizedBox.shrink()),
       theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      // Dark is built and switched on once every screen reads colours from
+      // the theme (context.pm) rather than the legacy AppColors constants.
+      themeMode: ThemeMode.light,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
     );

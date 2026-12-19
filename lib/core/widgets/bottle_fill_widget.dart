@@ -1,168 +1,145 @@
 import 'package:flutter/material.dart';
-import '../constants/app_colors.dart';
+import '../design/pm_colors.dart';
 
-/// Draws a bottle silhouette filled to [fillPercent] (0.0–1.0).
+/// The brand's drop-gauge idea applied to a bottle: an outlined vessel, an
+/// amber fill and three tick marks. The number is always printed next to it
+/// by the caller; the picture is a glance aid, not the data.
 class BottleFillWidget extends StatelessWidget {
   const BottleFillWidget({
     super.key,
     required this.fillPercent,
-    this.width = 28,
-    this.height = 60,
+    this.width = 32,
+    this.height = 72,
     this.isRetired = false,
+    this.onInverse = false,
   });
 
+  /// 0.0–1.0
   final double fillPercent;
   final double width;
   final double height;
   final bool isRetired;
 
+  /// Drawn on the dark dock.
+  final bool onInverse;
+
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: width,
-      height: height,
-      child: CustomPaint(
-        painter: _BottlePainter(
-          fillPercent: fillPercent.clamp(0.0, 1.0),
-          isRetired: isRetired,
+    final c = context.pm;
+    final fill = fillPercent.clamp(0.0, 1.0);
+    return Semantics(
+      label: isRetired ? 'Retired bottle' : '${(fill * 100).round()} percent full',
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: isRetired ? 0 : fill),
+          duration: MediaQuery.maybeDisableAnimationsOf(context) == true
+              ? Duration.zero
+              : const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          builder: (_, value, __) => CustomPaint(
+            painter: _BottlePainter(
+              fill: value,
+              dashed: isRetired || fill <= 0,
+              glass: onInverse ? c.surfaceInverse : c.surfaceSunken,
+              liquid: c.action,
+              line: onInverse
+                  ? c.onInverse
+                  : (isRetired || fill <= 0 ? c.inkMuted : c.ink),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _BottlePainter extends CustomPainter {
-  _BottlePainter({required this.fillPercent, required this.isRetired});
+/// The design system name for [BottleFillWidget].
+typedef BottleLevel = BottleFillWidget;
 
-  final double fillPercent;
-  final bool isRetired;
+class _BottlePainter extends CustomPainter {
+  _BottlePainter({
+    required this.fill,
+    required this.dashed,
+    required this.glass,
+    required this.liquid,
+    required this.line,
+  });
+
+  final double fill;
+  final bool dashed;
+  final Color glass;
+  final Color liquid;
+  final Color line;
+
+  /// The same silhouette as the design system (44 × 112 viewBox).
+  Path _shape(Size s) {
+    final sx = s.width / 44, sy = s.height / 112;
+    Offset p(double x, double y) => Offset(x * sx, y * sy);
+    return Path()
+      ..moveTo(p(16, 2).dx, p(16, 2).dy)
+      ..lineTo(p(28, 2).dx, p(28, 2).dy)
+      ..lineTo(p(28, 20).dx, p(28, 20).dy)
+      ..cubicTo(p(28, 26).dx, p(28, 26).dy, p(38, 28).dx, p(38, 28).dy,
+          p(38, 38).dx, p(38, 38).dy)
+      ..lineTo(p(38, 102).dx, p(38, 102).dy)
+      ..quadraticBezierTo(p(38, 110).dx, p(38, 110).dy, p(30, 110).dx,
+          p(30, 110).dy)
+      ..lineTo(p(14, 110).dx, p(14, 110).dy)
+      ..quadraticBezierTo(
+          p(6, 110).dx, p(6, 110).dy, p(6, 102).dx, p(6, 102).dy)
+      ..lineTo(p(6, 38).dx, p(6, 38).dy)
+      ..cubicTo(p(6, 28).dx, p(6, 28).dy, p(16, 26).dx, p(16, 26).dy,
+          p(16, 20).dx, p(16, 20).dy)
+      ..close();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // Proportions
-    final capH = h * 0.08;
-    final neckW = w * 0.38;
-    final neckH = h * 0.20;
-    final shoulderH = h * 0.14;
-    final bodyH = h - capH - neckH - shoulderH;
-    final bodyY = capH + neckH + shoulderH;
-
-    final neckLeft = (w - neckW) / 2;
-    final neckRight = neckLeft + neckW;
-
-    // Build bottle outline path
-    final bottle = Path();
-    // Cap top-left → top-right
-    bottle.moveTo(neckLeft, capH);
-    bottle.lineTo(neckRight, capH);
-    // Neck right side down
-    bottle.lineTo(neckRight, capH + neckH);
-    // Right shoulder curve into body
-    bottle.quadraticBezierTo(neckRight, bodyY, w, bodyY);
-    // Body right side down to bottom
-    bottle.lineTo(w, h);
-    // Bottom
-    bottle.lineTo(0, h);
-    // Body left side up
-    bottle.lineTo(0, bodyY);
-    // Left shoulder curve into neck
-    bottle.quadraticBezierTo(neckLeft, bodyY, neckLeft, capH + neckH);
-    // Neck left up to cap
-    bottle.lineTo(neckLeft, capH);
-    bottle.close();
-
-    // Cap (separate small rounded rect at very top)
-    final capPath = Path();
-    final capLeft = neckLeft + w * 0.04;
-    final capRight = neckRight - w * 0.04;
-    capPath.addRRect(RRect.fromLTRBR(
-        capLeft, 0, capRight, capH + 1, const Radius.circular(2)));
-
-    // ── Fill ──────────────────────────────────────────────────────────────
-    // The fillable area spans from the bottom to the top of the body + shoulder.
-    // We extend fill into the neck when >~75% full.
-    final fillColor = isRetired
-        ? Colors.grey.shade400
-        : _fillColor(fillPercent);
-
-    if (fillPercent > 0) {
-      final fillableTop = capH + neckH; // top of shoulder
-      final fillableBottom = h;
-      final fillableHeight = fillableBottom - fillableTop;
-
-      // Fill y-coordinate from bottom
-      double fillTop;
-      if (fillPercent <= 0.85) {
-        fillTop = fillableBottom - fillableHeight * fillPercent;
-      } else {
-        // Spills into neck for high fill
-        final extra = (fillPercent - 0.85) / 0.15;
-        fillTop = fillableTop - (neckH * extra * 0.6);
-      }
-      fillTop = fillTop.clamp(capH, fillableBottom);
-
-      final fillRect = Rect.fromLTRB(0, fillTop, w, h);
-      final fillPath = Path.combine(
-        PathOperation.intersect,
-        bottle,
-        Path()..addRect(fillRect),
-      );
-      canvas.drawPath(fillPath, Paint()..color = fillColor);
-
-      // Liquid surface highlight line
-      if (fillPercent > 0.02) {
-        canvas.drawLine(
-          Offset(0, fillTop),
-          Offset(w, fillTop),
-          Paint()
-            ..color = Colors.white.withAlpha(60)
-            ..strokeWidth = 1.2,
-        );
-      }
+    final shape = _shape(size);
+    canvas.drawPath(shape, Paint()..color = glass);
+    if (fill > 0) {
+      final sy = size.height / 112;
+      final top = (30 + 74 * (1 - fill)) * sy;
+      canvas.save();
+      canvas.clipPath(shape);
+      canvas.drawRect(
+          Rect.fromLTRB(0, top, size.width, size.height), Paint()..color = liquid);
+      canvas.restore();
     }
-
-    // ── Outline ───────────────────────────────────────────────────────────
-    final outlineColor =
-        isRetired ? Colors.grey.shade400 : AppColors.primaryDark.withAlpha(180);
-    final outlinePaint = Paint()
-      ..color = outlineColor
+    final stroke = Paint()
+      ..color = line
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-
-    canvas.drawPath(bottle, outlinePaint);
-    canvas.drawPath(capPath, Paint()..color = outlineColor..style = PaintingStyle.fill);
-
-    // ── % label inside body ───────────────────────────────────────────────
-    if (!isRetired && fillPercent > 0.15) {
-      final pct = '${(fillPercent * 100).round()}%';
-      final tp = TextPainter(
-        text: TextSpan(
-          text: pct,
-          style: TextStyle(
-            fontSize: h * 0.13,
-            fontWeight: FontWeight.w700,
-            color: fillPercent > 0.4
-                ? Colors.white.withAlpha(220)
-                : outlineColor,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final labelY = bodyY + bodyH / 2 + shoulderH / 2 - tp.height / 2;
-      tp.paint(canvas, Offset((w - tp.width) / 2, labelY));
+      ..strokeWidth = (size.width / 22).clamp(1.2, 2.5)
+      ..strokeJoin = StrokeJoin.round;
+    if (dashed) {
+      for (final m in shape.computeMetrics()) {
+        var d = 0.0;
+        while (d < m.length) {
+          canvas.drawPath(m.extractPath(d, d + 4), stroke);
+          d += 7;
+        }
+      }
+    } else {
+      canvas.drawPath(shape, stroke);
     }
-  }
-
-  Color _fillColor(double pct) {
-    if (pct > 0.5) return const Color(0xFF7A4A0F).withAlpha(200);
-    if (pct > 0.25) return const Color(0xFFC17D2B).withAlpha(180);
-    return const Color(0xFFEF4444).withAlpha(180); // red when low
+    final tick = Paint()
+      ..color = line
+      ..strokeWidth = stroke.strokeWidth * 0.75
+      ..strokeCap = StrokeCap.round;
+    final sx = size.width / 44, sy = size.height / 112;
+    for (final (y, len) in [(50.0, 6.0), (68.0, 4.0), (86.0, 6.0)]) {
+      canvas.drawLine(
+          Offset(10 * sx, y * sy), Offset((10 + len) * sx, y * sy), tick);
+    }
   }
 
   @override
   bool shouldRepaint(_BottlePainter old) =>
-      old.fillPercent != fillPercent || old.isRetired != isRetired;
+      old.fill != fill ||
+      old.dashed != dashed ||
+      old.glass != glass ||
+      old.liquid != liquid ||
+      old.line != line;
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../constants/app_colors.dart';
+import '../ui/ui.dart';
 
 /// Opens a clean bottom sheet with contextual help on demand so routine
 /// technical explanations do not occupy working screens.
@@ -28,12 +28,12 @@ Future<void> showHelpSheet(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
                         child: Icon(
                           Icons.circle,
                           size: 6,
-                          color: AppColors.primaryDark,
+                          color: context.pm.ink,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -92,60 +92,13 @@ class InlineErrorBanner extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 8),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.error.withAlpha(18),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.error.withAlpha(90)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.error_outline,
-                  color: AppColors.error,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    message,
-                    key: textKey,
-                    style: const TextStyle(
-                      color: AppColors.error,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: onAction,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  child: Text(actionLabel!),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PmBanner(
+        tone: PmTone.danger,
+        message: message,
+        messageKey: textKey,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      );
 }
 
 /// Visible notice for important approval requirements and compliance warnings.
@@ -153,40 +106,15 @@ class NoticeBanner extends StatelessWidget {
   const NoticeBanner({
     super.key,
     required this.message,
-    this.icon = Icons.warning_amber_rounded,
+    this.icon = Icons.priority_high,
   });
 
   final String message;
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.warning.withAlpha(20),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.warning.withAlpha(90)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: AppColors.warning, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      PmBanner(tone: PmTone.attention, message: message, icon: icon);
 }
 
 /// Shows technical identifiers and references on demand in a clean dialog.
@@ -212,11 +140,7 @@ Future<void> showDetailsDialog(
                   children: [
                     Text(
                       item.$1,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textLabel,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: PmText.label.copyWith(color: context.pm.inkMuted),
                     ),
                     const SizedBox(height: 2),
                     SelectableText(item.$2),
