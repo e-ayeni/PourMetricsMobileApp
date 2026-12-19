@@ -468,7 +468,7 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                           'No scale assigned to this venue. Connect a Bluetooth scale before starting a count.',
                       actionLabel: ref.can('devices.manage')
                           ? 'Connect scale'
-                          : 'Open Devices',
+                          : 'Open devices',
                       onAction: () async {
                         if (ref.can('devices.manage')) {
                           await context.push('/devices/bluetooth-scale');
@@ -484,14 +484,14 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                     InlineErrorBanner(
                       message:
                           'No bottles in this stock area. Receive bottles in Stock before starting.',
-                      actionLabel: 'Open Stock',
+                      actionLabel: 'Open stock',
                       onAction: () => context.go('/inventory'),
                     ),
                   if (!qrTracking && _productsLoaded && _activeProductCount == 0)
                     InlineErrorBanner(
                       message:
                           'No active products yet. Add at least one product in Stock before starting a shift.',
-                      actionLabel: 'Open Stock',
+                      actionLabel: 'Open stock',
                       onAction: () => context.go('/inventory'),
                     ),
                   if (open.isEmpty)

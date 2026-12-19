@@ -247,7 +247,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
         final go = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Product Found'),
+            title: const Text('Product found'),
             content: Text(
               '"${existing['name']}" already exists in the catalogue.\n\nDo you want to register a bottle for it instead?',
             ),
@@ -415,7 +415,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     final register = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Product Created'),
+        title: const Text('Product created'),
         content: Text(
           '"${product['name']}" is ready. Would you like to register a bottle for it now?',
         ),

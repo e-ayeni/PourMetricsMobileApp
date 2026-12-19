@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/ui/ui.dart';
+import '../../../core/utils/money.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -17,7 +18,14 @@ class DashboardScreen extends ConsumerWidget {
     final summaryAsync = ref.watch(dashboardProvider);
     final devicesAsync = ref.watch(devicesListProvider);
     final bottlesAsync = ref.watch(bottlesListProvider);
-    final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
+    // The summary has no currency; use the venue's, from its products.
+    final currencyCode = ref
+        .watch(productsListProvider)
+        .valueOrNull
+        ?.cast<Map<String, dynamic>>()
+        .map((p) => p['currency'] as String?)
+        .whereType<String>()
+        .firstOrNull;
 
     return Scaffold(
       appBar: AppBar(
@@ -48,7 +56,7 @@ class DashboardScreen extends ConsumerWidget {
                   const [];
           final offlineCount =
               devices.where((device) => !_isOnline(device)).length;
-          final lowCount = bottles.where(_isLowBottle).length;
+          final lowCount = bottles.where(BottleLevelRule.isLowBottle).length;
           final unassignedCount =
               bottles.where((bottle) => bottle['coasterName'] == null).length;
 
@@ -155,32 +163,28 @@ class DashboardScreen extends ConsumerWidget {
                   ],
                 ),
                 SizedBox(height: 24),
-                Text('Today\'s performance', style: PmText.subtitle),
+                Text('Today', style: PmText.subtitle),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
-                      child: _MetricTile(
+                      child: PmMetricTile(
                         label: 'Revenue',
-                        value: currency.format(summary.totalRevenue),
-                        color: context.pm.success,
+                        value: formatMoney(summary.totalRevenue, currencyCode),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: PmSpace.s2),
                     Expanded(
-                      child: _MetricTile(
+                      child: PmMetricTile(
                         label: 'Shots',
-                        value: summary.activePours.toString(),
-                        color: context.pm.actionStrong,
+                        value: PmFormat.count(summary.activePours),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: PmSpace.s2),
                     Expanded(
-                      child: _MetricTile(
+                      child: PmMetricTile(
                         label: 'Avg pour',
-                        value:
-                            '${summary.averageVolumeMl.toStringAsFixed(0)} ml',
-                        color: context.pm.info,
+                        value: PmFormat.ml(summary.averageVolumeMl),
                       ),
                     ),
                   ],
@@ -214,7 +218,7 @@ class DashboardScreen extends ConsumerWidget {
                   Text('Top products today', style: PmText.subtitle),
                   const SizedBox(height: 12),
                   ...summary.topProducts.take(4).map(
-                        (product) => _TopProductTile(product: product),
+                        (product) => _TopProductTile(product: product, currency: currencyCode),
                       ),
                 ],
               ],
@@ -232,13 +236,6 @@ class DashboardScreen extends ConsumerWidget {
     return diff.inMinutes < 10;
   }
 
-  bool _isLowBottle(Map<String, dynamic> bottle) {
-    final weight = (bottle['currentWeightG'] as num?)?.toDouble() ?? 0;
-    final full = (bottle['fullWeightG'] as num?)?.toDouble() ?? 1;
-    final empty = (bottle['emptyWeightG'] as num?)?.toDouble() ?? 0;
-    if (full <= empty) return false;
-    return ((weight - empty) / (full - empty)) <= 0.2;
-  }
 }
 
 class _AttentionCard extends StatelessWidget {
@@ -333,40 +330,6 @@ class _QuickAction extends StatelessWidget {
   }
 }
 
-class _MetricTile extends StatelessWidget {
-  const _MetricTile(
-      {required this.label, required this.value, required this.color});
-
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.pm.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                fontSize: 16, fontWeight: FontWeight.w700, color: color),
-          ),
-          SizedBox(height: 4),
-          Text(label, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-        ],
-      ),
-    );
-  }
-}
-
 class _ActivityTile extends StatelessWidget {
   const _ActivityTile({required this.data});
 
@@ -424,13 +387,13 @@ class _ActivityTile extends StatelessWidget {
 }
 
 class _TopProductTile extends StatelessWidget {
-  const _TopProductTile({required this.product});
+  const _TopProductTile({required this.product, this.currency});
 
   final TopProduct product;
+  final String? currency;
 
   @override
   Widget build(BuildContext context) {
-    final revenue = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -453,7 +416,7 @@ class _TopProductTile extends StatelessWidget {
               ],
             ),
           ),
-          Text(revenue.format(product.revenue), style: PmText.metricSm),
+          Text(formatMoney(product.revenue, currency), style: PmText.metricSm),
         ],
       ),
     );

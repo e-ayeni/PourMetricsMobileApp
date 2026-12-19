@@ -68,7 +68,7 @@ class ScaleConnectionControls extends ConsumerWidget {
               )
             else
               Text(
-                '${scale.lastReading!.grams.toStringAsFixed(1)} g',
+                PmFormat.grams(scale.lastReading!.grams),
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
           ],

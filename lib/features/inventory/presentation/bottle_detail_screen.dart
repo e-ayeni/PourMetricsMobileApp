@@ -86,7 +86,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Retire Bottle'),
+        title: const Text('Retire bottle'),
         content: const Text(
           'This bottle will be marked retired and removed from active service.',
         ),
@@ -241,7 +241,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
               const SizedBox(height: 28),
 
               InfoSection(
-                title: 'Bottle Details',
+                title: 'Bottle details',
                 rows: [
                   if (_editing) ...[
                     EditRow(
@@ -263,7 +263,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                   ],
                   InfoRow(label: 'Product', value: product),
                   InfoRow(
-                    label: 'Fill Level',
+                    label: 'Fill level',
                     value:
                         '${(fillPct * 100).toStringAsFixed(0)}%  (${weightG.toStringAsFixed(0)} g)',
                   ),
@@ -296,7 +296,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                     ),
                   ),
                   InfoRow(
-                    label: 'Smart Coaster',
+                    label: 'Coaster',
                     value: coaster != null
                         ? '$coaster${barLocation != null ? ' · $barLocation' : ''}'
                         : 'Not on a coaster',
@@ -388,7 +388,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                     color: context.pm.danger,
                   ),
                   label: Text(
-                    'Retire Bottle',
+                    'Retire bottle',
                     style: TextStyle(color: context.pm.danger),
                   ),
                   style: OutlinedButton.styleFrom(

@@ -218,7 +218,7 @@ void main() {
     scale.emit(180, now);
     expect(
       c.guidance,
-      contains('below the saved empty-bottle weight (400.0 g)'),
+      contains('less than this bottle weighs empty (400 g)'),
     );
     for (var i = 0; i < 3; i++) {
       now = now.add(const Duration(milliseconds: 2600));

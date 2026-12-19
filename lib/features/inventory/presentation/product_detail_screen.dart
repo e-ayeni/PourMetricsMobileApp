@@ -434,7 +434,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               const SizedBox(height: 28),
               if (d['imageUrl'] != null) CatalogueImage(data: d),
               InfoSection(
-                title: 'Product Info',
+                title: 'Product info',
                 rows: [
                   if (_editing) ...[
                     EditRow(
@@ -497,7 +497,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       value: '${emptyG.toStringAsFixed(0)} g',
                     ),
                     InfoRow(
-                      label: 'Full Weight',
+                      label: 'Full weight',
                       value: '${fullG.toStringAsFixed(0)} g',
                     ),
                     if (isAdmin)
@@ -514,7 +514,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               ),
               const SizedBox(height: 16),
               InfoSection(
-                title: 'Calibration Model',
+                title: 'Calibration model',
                 rows: [
                   if (_editing) ...[
                     EditRow(
@@ -549,7 +549,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     ),
                   ] else ...[
                     InfoRow(
-                      label: 'Bottle Volume',
+                      label: 'Bottle volume',
                       value: '${bottleVolume.toStringAsFixed(0)} ml',
                     ),
                     InfoRow(
@@ -557,7 +557,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       value: density.toStringAsFixed(3),
                     ),
                     InfoRow(
-                      label: 'Reference Temp',
+                      label: 'Reference temperature',
                       value: referenceTemp == null
                           ? '—'
                           : '${referenceTemp.toStringAsFixed(1)} C',
@@ -581,7 +581,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       ),
                     ),
                     EditRow(
-                      label: 'Tolerance Mode',
+                      label: 'Tolerance mode',
                       child: DropdownButtonFormField<String>(
                         initialValue: _toleranceMode,
                         decoration: const InputDecoration(),
@@ -619,10 +619,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     ),
                   ] else ...[
                     InfoRow(
-                      label: 'Standard Pour',
+                      label: 'Standard pour',
                       value: '${pourMl.toStringAsFixed(0)} ml',
                     ),
-                    InfoRow(label: 'Tolerance Mode', value: toleranceMode),
+                    InfoRow(label: 'Tolerance mode', value: toleranceMode),
                     InfoRow(
                       label: 'Tolerance (ml)',
                       value: toleranceMl.toStringAsFixed(1),
@@ -674,7 +674,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     ),
                   ] else ...[
                     InfoRow(
-                      label: 'Selling Price',
+                      label: 'Selling price',
                       value: '${formatMoney(price, currency)} / shot',
                     ),
                     InfoRow(label: 'Cost / Bottle', value: cost),

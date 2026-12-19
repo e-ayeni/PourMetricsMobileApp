@@ -86,7 +86,7 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Alert Settings'),
+        title: const Text('Alert settings'),
         actions: [
           TextButton(
             onPressed: _saving ? null : _save,
@@ -131,7 +131,7 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
 
               // ── Oversize threshold ──────────────────────────────────────
               _Section(
-                title: 'Oversize Pour Threshold',
+                title: 'Oversize pour threshold',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

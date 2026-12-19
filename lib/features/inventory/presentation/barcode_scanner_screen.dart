@@ -9,7 +9,7 @@ class BarcodeScannerScreen extends StatefulWidget {
   const BarcodeScannerScreen({
     super.key,
     this.qrOnly = false,
-    this.title = 'Scan Barcode',
+    this.title = 'Scan barcode',
     this.returnMethod = false,
   });
   final bool qrOnly;
@@ -68,7 +68,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(widget.qrOnly ? 'Enter QR identifier' : 'Enter Barcode'),
+        title: Text(widget.qrOnly ? 'Enter QR identifier' : 'Enter barcode'),
         content: TextField(
           controller: ctrl,
           decoration: InputDecoration(

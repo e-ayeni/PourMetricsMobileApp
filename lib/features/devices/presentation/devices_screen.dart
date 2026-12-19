@@ -264,7 +264,7 @@ class _DeviceCard extends ConsumerWidget {
     final name =
         data['coasterName'] as String? ??
         data['barLocation'] as String? ??
-        'Smart Coaster';
+        'Coaster';
     final venueName = data['venueName'] as String?;
     final venueId = data['venueId']?.toString();
     final location = data['barLocation'] as String?;

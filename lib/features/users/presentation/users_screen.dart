@@ -308,7 +308,7 @@ class _RoleDropdown extends ConsumerWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Change Role'),
+        title: const Text('Change role'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: _roles
@@ -424,7 +424,7 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Invite Team Member'),
+      title: const Text('Invite team member'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

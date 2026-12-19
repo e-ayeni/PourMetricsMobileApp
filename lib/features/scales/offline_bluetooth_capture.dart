@@ -155,9 +155,9 @@ class OfflineBluetoothCapture extends ChangeNotifier {
       final capacity = (_bottle!['bottleVolumeMl'] as num).toDouble();
       final expectedFull = tare + capacity * density;
       if (grams! < tare - 10 * density) {
-        return 'Scale reads ${grams!.toStringAsFixed(1)} g, below the saved empty-bottle weight (${tare.toStringAsFixed(1)} g). Check the bottle and calibration.';
+        return 'The scale reads ${grams!.round()} g, less than this bottle weighs empty (${tare.round()} g). Check it is the right product, or set its empty-bottle weight again.';
       }
-      return 'Scale reads ${grams!.toStringAsFixed(1)} g, above saved full weight (${expectedFull.toStringAsFixed(0)} g). Check bottle size, cap/pourer, or calibrate this product.';
+      return 'The scale reads ${grams!.round()} g, more than this bottle weighs full (${expectedFull.round()} g). Check the bottle size and the pourer switch, or set up this product again.';
     }
     if (canAccept) return 'Ready to accept';
     if (_nativeStabilitySeen || _window.length < 4 || !stable) {

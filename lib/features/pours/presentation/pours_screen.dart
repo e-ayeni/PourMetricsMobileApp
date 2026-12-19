@@ -20,7 +20,7 @@ class PoursScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pour Events'),
+        title: const Text('Pours'),
         actions: [
           IconButton(
             icon: Badge(
@@ -124,7 +124,7 @@ class _ActiveFilterBar extends StatelessWidget {
           ],
           if (filter.afterHoursOnly) ...[
             const SizedBox(width: 8),
-            _MiniChip('After Hours', context.pm.info),
+            _MiniChip('After hours', context.pm.info),
           ],
           const Spacer(),
           if (filter.oversizeOnly ||
@@ -273,7 +273,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
           SizedBox(height: 20),
 
           // Date range
-          Text('Date Range', style: PmText.subtitle),
+          Text('Date range', style: PmText.subtitle),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -302,7 +302,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
           SizedBox(height: 24),
 
           // Flag filters
-          Text('Event Type', style: PmText.subtitle),
+          Text('Event type', style: PmText.subtitle),
           const SizedBox(height: 12),
           SwitchListTile(
             value: _oversizeOnly,
@@ -322,7 +322,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
           const SizedBox(height: 16),
           ElevatedButton(
             onPressed: _apply,
-            child: const Text('Apply Filters'),
+            child: const Text('Apply filters'),
           ),
         ],
       ),
