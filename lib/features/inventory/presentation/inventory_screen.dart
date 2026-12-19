@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
-import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/ui/ui.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/error_view.dart';
-import '../../../core/widgets/bottle_fill_widget.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
 import '../../auth/providers/permissions_provider.dart';
 import '../../receiving/data/receiving_repository.dart';
 import '../../stocktaking/providers/monitoring_provider.dart';
 import '../providers/inventory_provider.dart';
 
-enum _BottleFilter { all, stockroom, bar, onCoaster, low }
+enum _BottleFilter { all, low, bar, stockroom, onCoaster }
 
-enum _ProductFilter { all, ready, needsSetup }
+enum _ProductFilter { all, inStock, needsSetup }
+
+typedef _Tool = ({String label, String route, IconData icon});
 
 class InventoryScreen extends ConsumerStatefulWidget {
   const InventoryScreen({super.key});
@@ -43,9 +44,45 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       if (qrTracking) ...['qr.view', 'qr.issue', 'qr.print'],
     ].any(ref.can);
 
+    // Tools that used to hide in an overflow menu, now in view.
+    final tools = <_Tool>[
+      (
+        label: 'Liquor catalogue',
+        route: '/inventory/catalogue',
+        icon: Icons.menu_book_outlined
+      ),
+      if (canControls)
+        (
+          label: qrTracking ? 'Deliveries and QR labels' : 'Deliveries',
+          route: '/inventory/stock-controls',
+          icon: Icons.local_shipping_outlined
+        ),
+      if (ref.can('tare.measure'))
+        (
+          label: 'Empty-bottle weight',
+          route: '/inventory/empty-bottle-weight',
+          icon: Icons.scale_outlined
+        ),
+      if (ref.can('stock.move') || ref.can('venues.manage'))
+        (
+          label: 'Stock areas',
+          route: '/inventory/stock-areas',
+          icon: Icons.place_outlined
+        ),
+      if ((qrTracking || continuous) && ref.can('labels.manage'))
+        (label: 'RFID tags', route: '/inventory/rfid-tags', icon: Icons.nfc),
+      if (receiving?['canManagePermissions'] == true)
+        (
+          label: 'Receiving access',
+          route: '/inventory/receiving-permissions',
+          icon: Icons.lock_person_outlined
+        ),
+    ];
+
     final tracked = qrTracking || continuous;
     final products = _ProductsBody(
       filter: _productFilter,
+      tools: tools,
       onFilterChanged: (filter) => setState(() => _productFilter = filter),
     );
     return DefaultTabController(
@@ -77,43 +114,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 if (tracked) ref.read(bottlesListProvider.notifier).refresh();
                 ref.read(productsListProvider.notifier).refresh();
               },
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'Stock tools',
-              onSelected: (route) => context.push(route),
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: '/inventory/catalogue',
-                  child: Text('Liquor catalogue'),
-                ),
-                if (canControls)
-                  PopupMenuItem(
-                    value: '/inventory/stock-controls',
-                    child: Text(
-                      qrTracking ? 'Deliveries & QR labels' : 'Deliveries',
-                    ),
-                  ),
-                if (ref.can('tare.measure'))
-                  const PopupMenuItem(
-                    value: '/inventory/empty-bottle-weight',
-                    child: Text('Empty bottle weight'),
-                  ),
-                if (ref.can('stock.move') || ref.can('venues.manage'))
-                  const PopupMenuItem(
-                    value: '/inventory/stock-areas',
-                    child: Text('Stock areas'),
-                  ),
-                if ((qrTracking || continuous) && ref.can('labels.manage'))
-                  const PopupMenuItem(
-                    value: '/inventory/rfid-tags',
-                    child: Text('RFID tags'),
-                  ),
-                if (receiving?['canManagePermissions'] == true)
-                  const PopupMenuItem(
-                    value: '/inventory/receiving-permissions',
-                    child: Text('Receiving access'),
-                  ),
-              ],
             ),
           ],
         ),
@@ -153,6 +153,17 @@ class _BottlesTab extends ConsumerWidget {
   final bool canReceive;
   final ValueChanged<_BottleFilter> onFilterChanged;
 
+  static bool _matches(_BottleFilter f, Map<String, dynamic> b) =>
+      switch (f) {
+        _BottleFilter.all => true,
+        _BottleFilter.low =>
+          b['isRetired'] != true && BottleLevelRule.isLowBottle(b),
+        _BottleFilter.stockroom => b['location'] == 'Stockroom',
+        _BottleFilter.bar => b['location'] == 'Bar' || b['location'] == null,
+        _BottleFilter.onCoaster =>
+          b['location'] == 'OnCoaster' || b['location'] == 'TableService',
+      };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(bottlesListProvider);
@@ -162,52 +173,55 @@ class _BottlesTab extends ConsumerWidget {
         message: 'Could not load bottles. Check your connection and try again.',
         onRetry: () => ref.read(bottlesListProvider.notifier).refresh(),
       ),
-      data: (bottles) {
-        final filtered = _filterBottles(bottles.cast<Map<String, dynamic>>());
+      data: (raw) {
+        final bottles = raw.cast<Map<String, dynamic>>();
+        final filtered = bottles.where((b) => _matches(filter, b)).toList();
+        int count(_BottleFilter f) => bottles.where((b) => _matches(f, b)).length;
         return Column(
           children: [
-            _FilterBar<_BottleFilter>(
+            const SizedBox(height: PmSpace.s2),
+            PmFilterBar<_BottleFilter>(
               value: filter,
-              options: const [
-                (_BottleFilter.all, 'All'),
-                (_BottleFilter.stockroom, 'Stockroom'),
-                (_BottleFilter.bar, 'Bar'),
-                (_BottleFilter.onCoaster, 'On Coaster'),
-                (_BottleFilter.low, 'Low'),
-              ],
               onChanged: onFilterChanged,
+              options: [
+                PmFilterOption(_BottleFilter.all, 'All',
+                    count: count(_BottleFilter.all)),
+                PmFilterOption(_BottleFilter.low, 'Low',
+                    count: count(_BottleFilter.low), alert: true),
+                PmFilterOption(_BottleFilter.bar, 'Bar',
+                    count: count(_BottleFilter.bar)),
+                PmFilterOption(_BottleFilter.stockroom, 'Stockroom',
+                    count: count(_BottleFilter.stockroom)),
+                PmFilterOption(_BottleFilter.onCoaster, 'On coaster',
+                    count: count(_BottleFilter.onCoaster)),
+              ],
             ),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: () =>
                     ref.read(bottlesListProvider.notifier).refresh(),
                 child: filtered.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'No bottles match this view',
-                                style: PmText.body,
-                              ),
-                              if (canReceive) ...[
-                                const SizedBox(height: 12),
-                                OutlinedButton(
-                                  onPressed: () =>
-                                      context.push('/inventory/receive-stock'),
-                                  child: const Text('Receive stock'),
-                                ),
-                              ],
-                            ],
-                          ),
+                    ? ListView(children: [
+                        const SizedBox(height: PmSpace.s8),
+                        PmEmptyState(
+                          title: 'No bottles match this view',
+                          message: canReceive
+                              ? 'Received bottles appear here.'
+                              : null,
+                          actionLabel: canReceive ? 'Receive stock' : null,
+                          onAction: canReceive
+                              ? () => context.push('/inventory/receive-stock')
+                              : null,
                         ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-                        itemCount: filtered.length,
-                        itemBuilder: (_, i) => _BottleTile(data: filtered[i]),
+                      ])
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(
+                            PmSpace.s4, PmSpace.s2, PmSpace.s4, 96),
+                        children: [
+                          PmListGroup(children: [
+                            for (final b in filtered) _BottleRow(data: b),
+                          ]),
+                        ],
                       ),
               ),
             ),
@@ -216,115 +230,59 @@ class _BottlesTab extends ConsumerWidget {
       },
     );
   }
-
-  List<Map<String, dynamic>> _filterBottles(
-    List<Map<String, dynamic>> bottles,
-  ) {
-    switch (filter) {
-      case _BottleFilter.low:
-        return bottles.where((b) {
-          final weight = (b['currentWeightG'] as num?)?.toDouble() ?? 0;
-          final full = (b['fullWeightG'] as num?)?.toDouble() ?? 1;
-          final empty = (b['emptyWeightG'] as num?)?.toDouble() ?? 0;
-          final pct = full > empty ? (weight - empty) / (full - empty) : 0;
-          return pct <= 0.2;
-        }).toList();
-      case _BottleFilter.stockroom:
-        return bottles.where((b) => b['location'] == 'Stockroom').toList();
-      case _BottleFilter.bar:
-        return bottles.where((b) => b['location'] == 'Bar').toList();
-      case _BottleFilter.onCoaster:
-        return bottles
-            .where(
-              (b) =>
-                  b['location'] == 'OnCoaster' ||
-                  b['location'] == 'TableService',
-            )
-            .toList();
-      case _BottleFilter.all:
-        return bottles;
-    }
-  }
 }
 
-class _BottleTile extends ConsumerWidget {
-  const _BottleTile({required this.data});
+class _BottleRow extends ConsumerWidget {
+  const _BottleRow({required this.data});
 
   final Map<String, dynamic> data;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.pm;
     final id = data['id'] as String? ?? '';
     final product = data['productName'] as String? ?? 'Unknown';
     final venue = data['venueName'] as String? ?? '';
     final coaster = data['coasterName'] as String?;
     final location = data['location'] as String? ?? 'Bar';
-    final weightG = (data['currentWeightG'] as num?)?.toDouble() ?? 0;
-    final fullG = (data['fullWeightG'] as num?)?.toDouble() ?? 1;
-    final emptyG = (data['emptyWeightG'] as num?)?.toDouble() ?? 0;
     final isRetired = data['isRetired'] as bool? ?? false;
+    final fraction = BottleLevelRule.fractionOf(data);
+    final isLow = !isRetired && BottleLevelRule.isLow(fraction);
+    final canMove = !isRetired && ref.can('stock.move');
+    final where = switch (location) {
+      'OnCoaster' => coaster ?? 'On coaster',
+      'TableService' => coaster ?? 'Table service',
+      _ => StatusWords.location(location),
+    };
 
-    final fillPct = fullG > emptyG
-        ? ((weightG - emptyG) / (fullG - emptyG)).clamp(0.0, 1.0)
-        : 0.0;
-    final isLow = fillPct <= 0.2;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => context.push('/inventory/bottle/$id'),
-        onLongPress: isRetired || !ref.can('stock.move')
-            ? null
-            : () => _showMovementSheet(context, ref, id, location, coaster),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              BottleFillWidget(
-                width: 32,
-                height: 72,
-                fillPercent: fillPct,
-                isRetired: isRetired,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(product, style: PmText.subtitle),
-                        ),
-                        if (isRetired)
-                          _StatusChip(
-                            label: 'Retired',
-                            color: context.pm.danger,
-                          )
-                        else if (isLow)
-                          _StatusChip(
-                            label: 'Low',
-                            color: context.pm.actionStrong,
-                          ),
-                      ],
-                    ),
-                    if (venue.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(venue, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                    ],
-                    const SizedBox(height: 6),
-                    _LocationBadge(location: location, coasterName: coaster),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(Icons.chevron_right, color: context.pm.inkMuted),
-            ],
-          ),
-        ),
+    return PmListRow(
+      leading: BottleLevel(
+        fillPercent: fraction,
+        width: 24,
+        height: 56,
+        isRetired: isRetired,
       ),
+      title: product,
+      subtitle: [where, if (venue.isNotEmpty) venue].join(' · '),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (isRetired)
+          const PmStatusChip(
+              label: 'Retired', tone: PmTone.neutral, icon: Icons.block)
+        else if (isLow)
+          const PmStatusChip(
+              label: 'Low', tone: PmTone.attention, icon: Icons.priority_high)
+        else
+          PmRowValue(PmFormat.percent(fraction)),
+        if (canMove)
+          IconButton(
+            tooltip: 'Move bottle',
+            icon: Icon(Icons.swap_horiz, color: c.inkMuted),
+            onPressed: () =>
+                _showMovementSheet(context, ref, id, location, coaster),
+          ),
+      ]),
+      showChevron: !canMove,
+      onTap: () => context.push('/inventory/bottle/$id'),
     );
   }
 
@@ -336,13 +294,9 @@ class _BottleTile extends ConsumerWidget {
     String? coasterName,
   ) {
     if (location == 'OnCoaster' || location == 'TableService') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'This bottle is on a coaster. Lift it off the coaster to move it manually.',
-          ),
-        ),
-      );
+      showPmSnack(context,
+          'This bottle is on a coaster. Lift it off the coaster to move it by hand.',
+          tone: PmTone.info);
       return;
     }
 
@@ -354,20 +308,13 @@ class _BottleTile extends ConsumerWidget {
           try {
             await action();
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(ok), backgroundColor: context.pm.success),
-              );
+              showPmSnack(context, ok, tone: PmTone.success);
             }
           } catch (_) {
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Could not move bottle. Check your connection and try again.',
-                  ),
-                  backgroundColor: context.pm.danger,
-                ),
-              );
+              showPmSnack(context,
+                  'Could not move the bottle. Check your connection and try again.',
+                  tone: PmTone.danger);
             }
           }
         }
@@ -376,30 +323,36 @@ class _BottleTile extends ConsumerWidget {
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(
+                    PmSpace.s5, 0, PmSpace.s5, PmSpace.s2),
+                child: Text('Move bottle', style: TextStyle(fontSize: 18)),
+              ),
               if (location == 'Stockroom')
                 ListTile(
                   leading: const Icon(Icons.local_bar_outlined),
-                  title: const Text('Move to Bar'),
+                  title: const Text('Move to bar'),
                   onTap: () => run(
                     () => notifier.moveBottleLocation(id, 'Bar'),
-                    'Moved to Bar.',
+                    'Moved to the bar',
                   ),
                 ),
               if (location == 'Bar') ...[
                 ListTile(
                   leading: const Icon(Icons.inventory_2_outlined),
-                  title: const Text('Move to Stockroom'),
+                  title: const Text('Move to stockroom'),
                   onTap: () => run(
                     () => notifier.moveBottleLocation(id, 'Stockroom'),
-                    'Moved to Stockroom.',
+                    'Moved to the stockroom',
                   ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.sensors),
-                  title: const Text('Assign to Coaster'),
+                  title: const Text('Put on a coaster'),
                   subtitle: const Text(
-                    'Place the bottle on the coaster to begin tracking',
+                    'Stand the bottle on the coaster to start tracking it',
                   ),
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -415,309 +368,166 @@ class _BottleTile extends ConsumerWidget {
   }
 }
 
-class _LocationBadge extends StatelessWidget {
-  const _LocationBadge({required this.location, this.coasterName});
-
-  final String location;
-  final String? coasterName;
-
-  @override
-  Widget build(BuildContext context) {
-    final (color, icon, label) = switch (location) {
-      'Stockroom' => (
-        context.pm.inkMuted,
-        Icons.inventory_2_outlined,
-        'Stockroom',
-      ),
-      'OnCoaster' => (
-        context.pm.success,
-        Icons.sensors,
-        coasterName ?? 'On coaster',
-      ),
-      'TableService' => (
-        context.pm.actionStrong,
-        Icons.table_restaurant_outlined,
-        coasterName ?? 'Table service',
-      ),
-      _ => (context.pm.info, Icons.local_bar_outlined, 'At bar'),
-    };
-
-    return Row(
-      children: [
-        Icon(icon, size: 13, color: color),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            label,
-            style: PmText.bodySm.copyWith(color: context.pm.inkMuted).copyWith(color: color),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _ProductsBody extends ConsumerWidget {
-  const _ProductsBody({required this.filter, required this.onFilterChanged});
+  const _ProductsBody({
+    required this.filter,
+    required this.tools,
+    required this.onFilterChanged,
+  });
 
   final _ProductFilter filter;
+  final List<_Tool> tools;
   final ValueChanged<_ProductFilter> onFilterChanged;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(productsListProvider);
-    final stockByProduct = ref.watch(stockOnHandProvider).valueOrNull ?? const {};
-    return async.when(
-      loading: () => Center(child: PourLoadingIndicator()),
-      error: (e, _) => ErrorView(
-        message:
-            'Could not load products. Check your connection and try again.',
-        onRetry: () {
-          ref.invalidate(stockOnHandProvider);
-          ref.read(productsListProvider.notifier).refresh();
-        },
-      ),
-      data: (products) {
-        final filtered = _filterProducts(products.cast<Map<String, dynamic>>());
-        return Column(
-          children: [
-            _FilterBar<_ProductFilter>(
-              value: filter,
-              options: const [
-                (_ProductFilter.all, 'All'),
-                (_ProductFilter.ready, 'Ready'),
-                (_ProductFilter.needsSetup, 'Needs setup'),
-              ],
-              onChanged: onFilterChanged,
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(stockOnHandProvider);
-                  await ref.read(productsListProvider.notifier).refresh();
-                },
-                child: filtered.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'No products in this view',
-                                style: PmText.body,
-                              ),
-                              const SizedBox(height: 12),
-                              FilledButton.icon(
-                                onPressed: () =>
-                                    context.push('/inventory/catalogue'),
-                                icon: const Icon(Icons.search),
-                                label: const Text('Browse liquor catalogue'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-                        itemCount: filtered.length,
-                        itemBuilder: (_, i) {
-                          final product = filtered[i];
-                          final productId = product['id'] as String? ?? '';
-                          return _ProductTile(
-                            data: product,
-                            stock: stockByProduct[productId],
-                          );
-                        },
-                      ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  List<Map<String, dynamic>> _filterProducts(
-    List<Map<String, dynamic>> products,
-  ) {
-    switch (filter) {
-      case _ProductFilter.ready:
-        return products.where(_isReady).toList();
-      case _ProductFilter.needsSetup:
-        return products.where((p) => !_isReady(p)).toList();
-      case _ProductFilter.all:
-        return products;
-    }
-  }
-
-  bool _isReady(Map<String, dynamic> product) {
+  static bool _isReady(Map<String, dynamic> product) {
     final empty = (product['emptyWeightG'] as num?)?.toDouble() ?? 0;
     final full = (product['fullWeightG'] as num?)?.toDouble() ?? 0;
     final bottleVolume = (product['bottleVolumeMl'] as num?)?.toDouble() ?? 0;
     return empty > 0 && full > empty && bottleVolume > 0;
   }
+
+  static bool _hasStock(Map<String, dynamic>? s) =>
+      ((s?['expectedQuantityMl'] as num?)?.toDouble() ?? 0) > 0 ||
+      ((s?['expectedSealedQuantity'] as num?)?.toInt() ?? 0) > 0 ||
+      ((s?['expectedOpenCount'] as num?)?.toInt() ?? 0) > 0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(productsListProvider);
+    final stockByProduct =
+        ref.watch(stockOnHandProvider).valueOrNull ?? const {};
+    return async.when(
+      loading: () => Center(child: PourLoadingIndicator()),
+      error: (e, _) => ErrorView(
+        message: 'Could not load products. Check your connection and try again.',
+        onRetry: () {
+          ref.invalidate(stockOnHandProvider);
+          ref.read(productsListProvider.notifier).refresh();
+        },
+      ),
+      data: (raw) {
+        final products = raw.cast<Map<String, dynamic>>();
+        bool matches(_ProductFilter f, Map<String, dynamic> p) => switch (f) {
+              _ProductFilter.all => true,
+              _ProductFilter.inStock =>
+                _hasStock(stockByProduct[p['id'] as String? ?? '']),
+              _ProductFilter.needsSetup => !_isReady(p),
+            };
+        final filtered = products.where((p) => matches(filter, p)).toList();
+        int count(_ProductFilter f) => products.where((p) => matches(f, p)).length;
+        return RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(stockOnHandProvider);
+            await ref.read(productsListProvider.notifier).refresh();
+          },
+          child: ListView(
+            padding: const EdgeInsets.only(top: PmSpace.s2, bottom: 96),
+            children: [
+              if (tools.isNotEmpty)
+                SizedBox(
+                  height: PmSize.touch,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: PmSpace.s4),
+                    itemCount: tools.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(width: PmSpace.s2),
+                    itemBuilder: (_, i) => Center(
+                      child: ActionChip(
+                        avatar: Icon(tools[i].icon, size: 18),
+                        label: Text(tools[i].label),
+                        onPressed: () => context.push(tools[i].route),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: PmSpace.s2),
+              PmFilterBar<_ProductFilter>(
+                value: filter,
+                onChanged: onFilterChanged,
+                options: [
+                  PmFilterOption(_ProductFilter.all, 'All',
+                      count: count(_ProductFilter.all)),
+                  PmFilterOption(_ProductFilter.inStock, 'In stock',
+                      count: count(_ProductFilter.inStock)),
+                  PmFilterOption(_ProductFilter.needsSetup, 'Needs setup',
+                      count: count(_ProductFilter.needsSetup), alert: true),
+                ],
+              ),
+              const SizedBox(height: PmSpace.s2),
+              if (filtered.isEmpty)
+                PmEmptyState(
+                  title: 'No products here',
+                  message: 'Find a bottle in the liquor catalogue to add it.',
+                  actionLabel: 'Browse liquor catalogue',
+                  onAction: () => context.push('/inventory/catalogue'),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: PmSpace.s4),
+                  child: PmListGroup(children: [
+                    for (final p in filtered)
+                      _ProductRow(
+                        data: p,
+                        stock: stockByProduct[p['id'] as String? ?? ''],
+                        ready: _isReady(p),
+                      ),
+                  ]),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
-class _ProductTile extends StatelessWidget {
-  const _ProductTile({required this.data, this.stock});
+class _ProductRow extends StatelessWidget {
+  const _ProductRow({required this.data, required this.ready, this.stock});
 
   final Map<String, dynamic> data;
   final Map<String, dynamic>? stock;
+  final bool ready;
 
   String _stockLabel() {
     final s = stock;
-    if (s == null) return '0 in stock';
-    final sealed = (s['expectedSealedQuantity'] as num?)?.toInt() ?? 0;
-    final open = (s['expectedOpenCount'] as num?)?.toInt() ?? 0;
-    final ml = (s['expectedQuantityMl'] as num?)?.round() ?? 0;
-    if (sealed <= 0 && open <= 0 && ml <= 0) return '0 in stock';
+    final sealed = (s?['expectedSealedQuantity'] as num?)?.toInt() ?? 0;
+    final open = (s?['expectedOpenCount'] as num?)?.toInt() ?? 0;
+    final ml = (s?['expectedQuantityMl'] as num?) ?? 0;
+    if (sealed <= 0 && open <= 0 && ml <= 0) return 'None in stock';
     final parts = <String>[
       if (sealed > 0) '$sealed sealed',
       if (open > 0) '$open open',
     ];
-    return parts.isNotEmpty ? '${parts.join(' · ')} ($ml ml)' : '$ml ml';
+    return [...parts, PmFormat.ml(ml)].join(' · ');
   }
-
-  bool get _hasStock =>
-      ((stock?['expectedQuantityMl'] as num?)?.toDouble() ?? 0) > 0 ||
-      ((stock?['expectedSealedQuantity'] as num?)?.toInt() ?? 0) > 0 ||
-      ((stock?['expectedOpenCount'] as num?)?.toInt() ?? 0) > 0;
 
   @override
   Widget build(BuildContext context) {
     final id = data['id'] as String? ?? '';
     final name = data['name'] as String? ?? 'Unknown';
-    final category = data['category'] as String? ?? '';
-    final bottleVolume = (data['bottleVolumeMl'] as num?)?.toDouble() ?? 0;
-    final standardPourMl = (data['standardPourMl'] as num?)?.toDouble() ?? 0;
     final price = (data['sellingPricePerShot'] as num?)?.toDouble() ?? 0;
-    final ready =
-        (data['emptyWeightG'] as num?) != null &&
-        (data['fullWeightG'] as num?) != null &&
-        ((data['fullWeightG'] as num?)?.toDouble() ?? 0) >
-            ((data['emptyWeightG'] as num?)?.toDouble() ?? 0);
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => context.push('/inventory/product/$id'),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              PmProductImage(
-                url: data['imageUrl'] as String?,
-                name: name,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: Text(name, style: PmText.body)),
-                        _StatusChip(
-                          label: ready ? 'Ready' : 'Needs setup',
-                          color: ready ? context.pm.success : context.pm.actionStrong,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$category · ${bottleVolume.toStringAsFixed(0)} ml · ${standardPourMl.toStringAsFixed(0)} ml shot',
-                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Stock on hand: ${_stockLabel()}',
-                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted).copyWith(
-                        color: _hasStock
-                            ? context.pm.actionStrong
-                            : context.pm.inkMuted,
-                        fontWeight:
-                            _hasStock ? FontWeight.w600 : FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    formatMoney(price, data['currency'] as String?),
-                    style: PmText.metricSm,
-                  ),
-                  Text('/ shot', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                ],
-              ),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right, color: context.pm.inkMuted),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterBar<T> extends StatelessWidget {
-  const _FilterBar({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final T value;
-  final List<(T, String)> options;
-  final ValueChanged<T> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-      child: Row(
-        children: options.map((option) {
-          final selected = option.$1 == value;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(option.$2),
-              selected: selected,
-              onSelected: (_) => onChanged(option.$1),
-              selectedColor: context.pm.actionTint,
-              labelStyle: PmText.body.copyWith(
-                fontSize: 13,
-                color: selected ? context.pm.actionStrong : context.pm.inkMuted,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
+    return PmListRow(
+      leading: PmProductImage(url: data['imageUrl'] as String?, name: name),
+      title: name,
+      subtitle: _stockLabel(),
+      trailing: ready
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PmRowValue(formatMoney(price, data['currency'] as String?)),
+                Text('a shot',
+                    style: PmText.caption.copyWith(color: context.pm.inkMuted)),
+              ],
+            )
+          : const PmStatusChip(
+              label: 'Needs setup',
+              tone: PmTone.attention,
+              icon: Icons.tune,
             ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withAlpha(24),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(label, style: PmText.overline.copyWith(color: color)),
+      onTap: () => context.push('/inventory/product/$id'),
     );
   }
 }

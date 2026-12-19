@@ -494,6 +494,7 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                       actionLabel: 'Open Stock',
                       onAction: () => context.go('/inventory'),
                     ),
+                  if (open.isEmpty)
                   PmHero(
                     overline: open.isEmpty ? 'Ready to start' : 'New shift',
                     title: template?['name'] as String? ??
@@ -537,6 +538,38 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                       ),
                     ]),
                   ),
+                  if (open.isNotEmpty)
+                    PmCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            template?['name'] as String? ??
+                                (_name.text.trim().isEmpty
+                                    ? 'New shift'
+                                    : _name.text.trim()),
+                            style: PmText.title,
+                          ),
+                          if (areaName != null)
+                            Text(areaName,
+                                style: PmText.bodySm
+                                    .copyWith(color: context.pm.inkMuted)),
+                          const SizedBox(height: PmSpace.s3),
+                          OutlinedButton(
+                            onPressed:
+                                readyToStart ? () => _start(qrTracking) : null,
+                            child: const Text('Start opening count'),
+                          ),
+                          if (blocker != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: PmSpace.s2),
+                              child: Text(blocker,
+                                  style: PmText.bodySm
+                                      .copyWith(color: context.pm.inkMuted)),
+                            ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: PmSpace.s3),
                   PmListGroup(children: [
                     PmListRow(
