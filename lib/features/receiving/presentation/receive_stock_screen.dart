@@ -26,16 +26,15 @@ const _receivingHelpPointsBarcode = [
 
 final receivingScannerProvider =
     Provider<Future<String?> Function(BuildContext, bool)>(
-      (ref) =>
-          (context, qr) => Navigator.of(context).push<String>(
-            MaterialPageRoute(
-              builder: (_) => BarcodeScannerScreen(
-                qrOnly: qr,
-                title: qr ? 'Scan bottle QR' : 'Scan bottle barcode',
-              ),
-            ),
+  (ref) => (context, qr) => Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => BarcodeScannerScreen(
+            qrOnly: qr,
+            title: qr ? 'Scan bottle QR' : 'Scan bottle barcode',
           ),
-    );
+        ),
+      ),
+);
 
 class ReceiveStockScreen extends ConsumerStatefulWidget {
   const ReceiveStockScreen({super.key});
@@ -100,9 +99,9 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
         _qrTracking = permission.containsKey('qrTracking')
             ? permission['qrTracking'] == true
             : (access?.qrTracking ?? false);
-        _venueName =
-            access!.venues.where((v) => v['id'] == venue).firstOrNull?['name']
-                as String?;
+        _venueName = access!.venues
+            .where((v) => v['id'] == venue)
+            .firstOrNull?['name'] as String?;
         _deliveries = deliveries;
         _delivery = pending?['deliveryId'] as String?;
         _locations = locations;
@@ -113,9 +112,8 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e is StateError
-              ? e.message.toString()
-              : receivingError(e),
+          () => _error =
+              e is StateError ? e.message.toString() : receivingError(e),
         );
       }
     } finally {
@@ -172,7 +170,9 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
             ? (await _repo.products(
                 _venue!,
                 search: selected['name'] as String,
-              )).where((p) => p['id'] == selected['businessProductId']).toList()
+              ))
+                .where((p) => p['id'] == selected['businessProductId'])
+                .toList()
             : resolved;
       } else if (unknown) {
         matches = await _repo.products(_venue!);
@@ -208,7 +208,9 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
       final matches = (await _repo.products(
         _venue!,
         search: selected['name'] as String,
-      )).where((p) => p['id'] == selected['businessProductId']).toList();
+      ))
+          .where((p) => p['id'] == selected['businessProductId'])
+          .toList();
       if (!mounted) return;
       setState(() => _busy = false);
       final selection = await showDialog<Map<String, dynamic>>(
@@ -239,7 +241,8 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
     setState(() {
       if (existingIdx >= 0) {
         final existing = _lines[existingIdx];
-        existing['quantity'] = ((existing['quantity'] as int?) ?? 1) + _quantity;
+        existing['quantity'] =
+            ((existing['quantity'] as int?) ?? 1) + _quantity;
       } else {
         _lines.add({
           'productId': productId,
@@ -283,11 +286,11 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
   }
 
   bool get _approvedDelivery => _deliveries.any(
-    (d) =>
-        d['id'] == _delivery &&
-        d['status'] == 'Approved' &&
-        (_isAdmin || d['approvedBy'] != _user),
-  );
+        (d) =>
+            d['id'] == _delivery &&
+            d['status'] == 'Approved' &&
+            (_isAdmin || d['approvedBy'] != _user),
+      );
 
   Future<void> _confirm({bool exception = false}) async {
     String? reason;
@@ -323,8 +326,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
       if (reason == null || !mounted) return;
     }
 
-    final request =
-        _pending ??
+    final request = _pending ??
         {
           'id': newStocktakeId(),
           'deliveryId': _delivery,
@@ -355,11 +357,11 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
           content: Text(
             exception
                 ? (_qrTracking
-                      ? 'These $_totalBottles bottles will NOT enter usable stock. Their QR labels will be reserved until your manager approves or rejects this request.'
-                      : 'These $_totalBottles bottles will NOT enter usable stock until your manager approves or rejects this request.')
+                    ? 'These $_totalBottles bottles will NOT enter usable stock. Their QR labels will be reserved until your manager approves or rejects this request.'
+                    : 'These $_totalBottles bottles will NOT enter usable stock until your manager approves or rejects this request.')
                 : (_qrTracking
-                      ? '$_totalBottles sealed bottles will be checked against the approved delivery. Confirm the product sizes, stickers, and destination.'
-                      : '$_totalBottles sealed bottles will be checked against the approved delivery. Confirm the product sizes, quantities, and destination.'),
+                    ? '$_totalBottles sealed bottles will be checked against the approved delivery. Confirm the product sizes, stickers, and destination.'
+                    : '$_totalBottles sealed bottles will be checked against the approved delivery. Confirm the product sizes, quantities, and destination.'),
           ),
           actions: [
             TextButton(
@@ -607,16 +609,16 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                       onChanged: _busy
                           ? null
                           : (v) => setState(() {
-                              _delivery = v == '' ? null : v;
-                              final picked = _deliveries
-                                  .where((d) => d['id'] == _delivery)
-                                  .firstOrNull;
-                              if (picked != null &&
-                                  _reference.text.trim().isEmpty) {
-                                _reference.text =
-                                    (picked['reference'] as String?) ?? '';
-                              }
-                            }),
+                                _delivery = v == '' ? null : v;
+                                final picked = _deliveries
+                                    .where((d) => d['id'] == _delivery)
+                                    .firstOrNull;
+                                if (picked != null &&
+                                    _reference.text.trim().isEmpty) {
+                                  _reference.text =
+                                      (picked['reference'] as String?) ?? '';
+                                }
+                              }),
                     ),
                     if (_delivery != null)
                       Padding(
@@ -657,9 +659,8 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                               ),
                             )
                             .toList(),
-                        onChanged: _busy
-                            ? null
-                            : (v) => setState(() => _location = v),
+                        onChanged:
+                            _busy ? null : (v) => setState(() => _location = v),
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -700,7 +701,8 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                       ),
                       const SizedBox(height: 8),
                       if (_qrTracking) ...[
-                        const Text('Attach and scan one QR sticker per bottle.'),
+                        const Text(
+                            'Attach and scan one QR sticker per bottle.'),
                         const SizedBox(height: 8),
                         FilledButton.icon(
                           onPressed: _busy || _lines.length >= 200
@@ -723,31 +725,32 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                               onPressed: _busy || _quantity >= 1000
                                   ? null
                                   : () => setState(
-                                      () => _quantity = (_quantity + 1).clamp(
-                                        1,
-                                        1000,
+                                        () => _quantity = (_quantity + 1).clamp(
+                                          1,
+                                          1000,
+                                        ),
                                       ),
-                                    ),
                             ),
                             ActionChip(
                               label: const Text('+6 (case)'),
                               onPressed: _busy || _quantity >= 1000
                                   ? null
                                   : () => setState(
-                                      () => _quantity =
-                                          (_quantity == 1 ? 6 : _quantity + 6)
-                                              .clamp(1, 1000),
-                                    ),
+                                        () => _quantity =
+                                            (_quantity == 1 ? 6 : _quantity + 6)
+                                                .clamp(1, 1000),
+                                      ),
                             ),
                             ActionChip(
                               label: const Text('+12 (case)'),
                               onPressed: _busy || _quantity >= 1000
                                   ? null
                                   : () => setState(
-                                      () => _quantity =
-                                          (_quantity == 1 ? 12 : _quantity + 12)
-                                              .clamp(1, 1000),
-                                    ),
+                                        () => _quantity = (_quantity == 1
+                                                ? 12
+                                                : _quantity + 12)
+                                            .clamp(1, 1000),
+                                      ),
                             ),
                           ],
                         ),
@@ -812,7 +815,10 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                                 if (_qrTracking && l['qrCode'] != null)
                                   ('Bottle QR', '${l['qrCode']}'),
                                 if (!_qrTracking)
-                                  ('Quantity', '${(l['quantity'] as int?) ?? 1}'),
+                                  (
+                                    'Quantity',
+                                    '${(l['quantity'] as int?) ?? 1}'
+                                  ),
                                 if (l['manufacturerBarcode'] != null)
                                   ('Barcode', '${l['manufacturerBarcode']}'),
                                 if (l['manualSelectionReason'] != null)
@@ -912,91 +918,91 @@ class _ProductPickerState extends State<_ProductPicker> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Confirm product and bottle size'),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.unknown)
-              Text(
-                widget.barcode == null
-                    ? 'Select the exact product and bottle size.'
-                    : 'Barcode ${widget.barcode} is not in your products yet. Confirm the label and size before selecting.',
-              ),
-            if (widget.unknown) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _search,
-                      decoration: const InputDecoration(
-                        labelText: 'Search products',
-                      ),
-                      onSubmitted: (_) => _find(),
-                    ),
+        title: const Text('Confirm product and bottle size'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.unknown)
+                  Text(
+                    widget.barcode == null
+                        ? 'Select the exact product and bottle size.'
+                        : 'Barcode ${widget.barcode} is not in your products yet. Confirm the label and size before selecting.',
                   ),
-                  IconButton(
-                    tooltip: 'Search',
-                    onPressed: _busy ? null : _find,
-                    icon: const Icon(Icons.search),
+                if (widget.unknown) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _search,
+                          decoration: const InputDecoration(
+                            labelText: 'Search products',
+                          ),
+                          onSubmitted: (_) => _find(),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Search',
+                        onPressed: _busy ? null : _find,
+                        icon: const Icon(Icons.search),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-            ],
-            if (_error != null) InlineErrorBanner(message: _error!),
-            if (_products.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'No matching products. Ask a business admin to add and calibrate this product first.',
+                if (_error != null) InlineErrorBanner(message: _error!),
+                if (_products.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'No matching products. Ask a business admin to add and calibrate this product first.',
+                    ),
+                  ),
+                ..._products.map(
+                  (p) => ListTile(
+                    selected: _selected?['id'] == p['id'],
+                    leading: Icon(
+                      _selected?['id'] == p['id']
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                    ),
+                    title: Text(p['name'] as String),
+                    subtitle: Text('${p['bottleVolumeMl']} ml'),
+                    onTap: () => setState(() => _selected = p),
+                  ),
                 ),
-              ),
-            ..._products.map(
-              (p) => ListTile(
-                selected: _selected?['id'] == p['id'],
-                leading: Icon(
-                  _selected?['id'] == p['id']
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                ),
-                title: Text(p['name'] as String),
-                subtitle: Text('${p['bottleVolumeMl']} ml'),
-                onTap: () => setState(() => _selected = p),
-              ),
+                if (widget.unknown) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _reason,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Reason for manual product selection',
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+              ],
             ),
-            if (widget.unknown) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _reason,
-                maxLength: 500,
-                decoration: const InputDecoration(
-                  labelText: 'Reason for manual product selection',
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-            ],
-          ],
+          ),
         ),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed:
-            _selected == null || widget.unknown && _reason.text.trim().isEmpty
-            ? null
-            : () => Navigator.pop(context, {
-                'product': _selected,
-                'reason': widget.unknown ? _reason.text.trim() : null,
-              }),
-        child: const Text('Use this product'),
-      ),
-    ],
-  );
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: _selected == null ||
+                    widget.unknown && _reason.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(context, {
+                      'product': _selected,
+                      'reason': widget.unknown ? _reason.text.trim() : null,
+                    }),
+            child: const Text('Use this product'),
+          ),
+        ],
+      );
 }

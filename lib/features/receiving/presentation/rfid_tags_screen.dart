@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/widgets/ux_helpers.dart';
@@ -54,7 +55,8 @@ class _RfidTagsState extends ConsumerState<RfidTagsScreen> {
         (await dio.get(
           '/rfid-tags/bottles',
           queryParameters: {'venueId': venue},
-        )).data,
+        ))
+            .data,
       );
       if (mounted) {
         setState(() {
@@ -136,12 +138,10 @@ class _RfidTagsState extends ConsumerState<RfidTagsScreen> {
     );
     if (confirm != true || !mounted) return;
     await _run(() async {
-      await ref
-          .read(dioProvider)
-          .post(
-            '/rfid-tags/${Uri.encodeComponent(uid)}/link',
-            data: {'bottleId': bottle},
-          );
+      await ref.read(dioProvider).post(
+        '/rfid-tags/${Uri.encodeComponent(uid)}/link',
+        data: {'bottleId': bottle},
+      );
       if (mounted) {
         setState(() {
           _uid = null;
@@ -156,9 +156,8 @@ class _RfidTagsState extends ConsumerState<RfidTagsScreen> {
     final unusedTags = _tags
         .where((t) => t['status'] == 'Issued' && t['bottleId'] == null)
         .toList();
-    final unlinkedBottles = _bottles
-        .where((b) => b['rfidUid'] == null)
-        .toList();
+    final unlinkedBottles =
+        _bottles.where((b) => b['rfidUid'] == null).toList();
 
     return DefaultTabController(
       length: 2,
@@ -248,9 +247,10 @@ class _RfidTagsState extends ConsumerState<RfidTagsScreen> {
                             ),
                             const SizedBox(height: 16),
                             FilledButton(
-                              onPressed: _busy || _uid == null || _bottle == null
-                                  ? null
-                                  : _link,
+                              onPressed:
+                                  _busy || _uid == null || _bottle == null
+                                      ? null
+                                      : _link,
                               child: const Text('Link RFID tag'),
                             ),
                           ],
@@ -278,69 +278,67 @@ class _RfidTagsState extends ConsumerState<RfidTagsScreen> {
                             ),
                             const SizedBox(height: 12),
                             FilledButton(
-                              onPressed:
-                                  _busy ||
+                              onPressed: _busy ||
                                       _venue == null ||
                                       _reference.text.trim().isEmpty ||
                                       _ids.text.trim().isEmpty
                                   ? null
                                   : () => _run(() async {
-                                      await ref
-                                          .read(dioProvider)
-                                          .post(
-                                            '/rfid-tags/batches',
-                                            data: {
-                                              'venueId': _venue,
-                                              'batchReference': _reference.text
-                                                  .trim(),
-                                              'uids': _ids.text
-                                                  .split(RegExp(r'\r?\n'))
-                                                  .map((s) => s.trim())
-                                                  .where((s) => s.isNotEmpty)
-                                                  .toList(),
-                                            },
-                                          );
-                                      _reference.clear();
-                                      _ids.clear();
-                                    }),
+                                        await ref.read(dioProvider).post(
+                                          '/rfid-tags/batches',
+                                          data: {
+                                            'venueId': _venue,
+                                            'batchReference':
+                                                _reference.text.trim(),
+                                            'uids': _ids.text
+                                                .split(RegExp(r'\r?\n'))
+                                                .map((s) => s.trim())
+                                                .where((s) => s.isNotEmpty)
+                                                .toList(),
+                                          },
+                                        );
+                                        _reference.clear();
+                                        _ids.clear();
+                                      }),
                               child: const Text('Register tag IDs'),
                             ),
                             const SizedBox(height: 24),
-                            Text(
-                              'Registered tags (${_tags.length})',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 8),
+                            PmSectionHeader(
+                                'Registered tags · ${_tags.length}'),
                             if (_tags.isEmpty)
                               const Text('No RFID tags registered yet.'),
-                            ..._tags.map(
-                              (t) => Card(
-                                child: ListTile(
-                                  title: Text(t['uid'] as String),
-                                  subtitle: Text(
-                                    t['bottleId'] == null
-                                        ? '${t['status']} · Not linked'
-                                        : '${t['status']} · Linked',
+                            if (_tags.isNotEmpty)
+                              PmListGroup(children: [
+                                for (final t in _tags)
+                                  PmListRow(
+                                    title: t['uid'] as String,
+                                    subtitle:
+                                        StatusWords.sentence('${t['status']}'),
+                                    trailing: PmStatusChip(
+                                      label: t['bottleId'] == null
+                                          ? 'Not linked'
+                                          : 'Linked',
+                                      tone: t['bottleId'] == null
+                                          ? PmTone.neutral
+                                          : PmTone.success,
+                                      icon: t['bottleId'] == null
+                                          ? Icons.link_off
+                                          : Icons.link,
+                                    ),
+                                    onTap: () => showDetailsDialog(
+                                      context,
+                                      title: 'RFID tag details',
+                                      details: [
+                                        ('RFID ID', '${t['uid']}'),
+                                        ('Status', '${t['status']}'),
+                                        (
+                                          'Bottle ID',
+                                          '${t['bottleId'] ?? 'Not linked'}',
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  trailing: const Icon(
-                                    Icons.chevron_right,
-                                    size: 18,
-                                  ),
-                                  onTap: () => showDetailsDialog(
-                                    context,
-                                    title: 'RFID tag details',
-                                    details: [
-                                      ('RFID ID', '${t['uid']}'),
-                                      ('Status', '${t['status']}'),
-                                      (
-                                        'Bottle ID',
-                                        '${t['bottleId'] ?? 'Not linked'}',
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
+                              ]),
                           ],
                         ),
                       ],

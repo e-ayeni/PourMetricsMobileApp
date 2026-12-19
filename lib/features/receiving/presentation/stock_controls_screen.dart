@@ -50,7 +50,8 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
         (await dio.get(
           '/receiving/access',
           queryParameters: {'venueId': venue},
-        )).data,
+        ))
+            .data,
       );
       final readDeliveries = [
         'stock.receive',
@@ -64,7 +65,8 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
               (await dio.get(
                 '/receiving/deliveries',
                 queryParameters: {'venueId': venue},
-              )).data,
+              ))
+                  .data,
             )
           : <Map<String, dynamic>>[];
       final products = readDeliveries
@@ -72,20 +74,21 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
               (await dio.get(
                 '/receiving/delivery-products',
                 queryParameters: {'venueId': venue},
-              )).data,
+              ))
+                  .data,
             )
           : <Map<String, dynamic>>[];
-      final exceptions =
-          [
-            'stock.receive',
-            'deliveries.view',
-            'receiving.exceptions.approve',
-          ].any(ref.readCan)
+      final exceptions = [
+        'stock.receive',
+        'deliveries.view',
+        'receiving.exceptions.approve',
+      ].any(ref.readCan)
           ? objects(
               (await dio.get(
                 '/receiving/exceptions',
                 queryParameters: {'venueId': venue},
-              )).data,
+              ))
+                  .data,
             )
           : <Map<String, dynamic>>[];
       final batches = ['qr.view', 'qr.issue', 'qr.print'].any(ref.readCan)
@@ -174,23 +177,21 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
     final reason = await _reason(
       exception
           ? (approve
-                ? 'Approve this exact stock request?'
-                : 'Reject this stock request?')
+              ? 'Approve this exact stock request?'
+              : 'Reject this stock request?')
           : (approve ? 'Approve expected delivery?' : 'Close delivery?'),
     );
     if (reason == null || !mounted) return;
     await _run(() async {
-      await ref
-          .read(dioProvider)
-          .post(
-            exception
-                ? '/receiving/exceptions/${row['id']}/${approve ? 'approve' : 'reject'}'
-                : '/receiving/deliveries/${row['id']}/${approve ? 'approve' : 'close'}',
-            data: {
-              'reason': reason,
-              if (!exception) 'expectedVersion': row['version'],
-            },
-          );
+      await ref.read(dioProvider).post(
+        exception
+            ? '/receiving/exceptions/${row['id']}/${approve ? 'approve' : 'reject'}'
+            : '/receiving/deliveries/${row['id']}/${approve ? 'approve' : 'close'}',
+        data: {
+          'reason': reason,
+          if (!exception) 'expectedVersion': row['version'],
+        },
+      );
     });
   }
 
@@ -264,8 +265,9 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
                     onPressed: lines.length >= 100
                         ? null
                         : () => update(
-                            () => lines.add({'productId': null, 'quantity': 1}),
-                          ),
+                              () =>
+                                  lines.add({'productId': null, 'quantity': 1}),
+                            ),
                     child: const Text('Add product'),
                   ),
                 ],
@@ -278,8 +280,7 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed:
-                  reference.trim().isEmpty ||
+              onPressed: reference.trim().isEmpty ||
                       supplier.trim().isEmpty ||
                       lines.any(
                         (l) =>
@@ -296,17 +297,15 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
     );
     if (ok == true && mounted) {
       await _run(() async {
-        await ref
-            .read(dioProvider)
-            .post(
-              '/receiving/deliveries',
-              data: {
-                'venueId': _venue,
-                'reference': reference.trim(),
-                'supplier': supplier.trim(),
-                'lines': lines,
-              },
-            );
+        await ref.read(dioProvider).post(
+          '/receiving/deliveries',
+          data: {
+            'venueId': _venue,
+            'reference': reference.trim(),
+            'supplier': supplier.trim(),
+            'lines': lines,
+          },
+        );
       });
     }
   }
@@ -346,8 +345,7 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed:
-                  reference.trim().isEmpty ||
+              onPressed: reference.trim().isEmpty ||
                       (int.tryParse(count) ?? 0) < 1 ||
                       (int.tryParse(count) ?? 0) > 1000
                   ? null
@@ -361,19 +359,17 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
     if (ok == true && mounted) {
       await _run(() async {
         final preview = object(
-          (await ref
-                  .read(dioProvider)
-                  .post(
-                    '/qr-batches/preview',
-                    data: {
-                      'orgId': _org,
-                      'venueId': _venue,
-                      'batchReference': reference.trim(),
-                      'count': int.parse(count),
-                      'labelWidthMm': 40,
-                      'labelHeightMm': 40,
-                    },
-                  ))
+          (await ref.read(dioProvider).post(
+            '/qr-batches/preview',
+            data: {
+              'orgId': _org,
+              'venueId': _venue,
+              'batchReference': reference.trim(),
+              'count': int.parse(count),
+              'labelWidthMm': 40,
+              'labelHeightMm': 40,
+            },
+          ))
               .data,
         );
         if (!mounted) return;
@@ -434,12 +430,10 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
           ),
         );
         if (confirm == true) {
-          await ref
-              .read(dioProvider)
-              .post(
-                '/qr-batches/confirm',
-                data: {'previewToken': preview['previewToken']},
-              );
+          await ref.read(dioProvider).post(
+            '/qr-batches/confirm',
+            data: {'previewToken': preview['previewToken']},
+          );
         }
       });
     }
@@ -507,306 +501,317 @@ class _StockControlsState extends ConsumerState<StockControlsScreen> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
-    child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Deliveries & QR labels'),
-        actions: [
-          const HelpIconButton(
-            title: 'Deliveries & QR labels help',
-            points: _controlsHelpPoints,
-          ),
-          IconButton(
-            onPressed: _busy ? null : _load,
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
-          ),
-        ],
-        bottom: const TabBar(
-          tabs: [
-            Tab(text: 'Deliveries'),
-            Tab(text: 'Exceptions'),
-            Tab(text: 'QR labels'),
-          ],
-        ),
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: InlineErrorBanner(message: _error!),
-                  ),
-                if (_busy) const LinearProgressIndicator(),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          if (ref.can('deliveries.manage')) ...[
-                            FilledButton(
-                              onPressed: _busy ? null : _createDelivery,
-                              child: const Text('Prepare delivery'),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          if (_deliveries.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: Text(
-                                'No expected deliveries for this venue.',
-                              ),
-                            ),
-                          ..._deliveries.map(
-                            (d) => Card(
-                              child: ExpansionTile(
-                                title: Text(
-                                  '${d['reference']} · ${d['status']}',
-                                ),
-                                subtitle: Text('${d['supplier']}'),
-                                children: [
-                                  ...objects(d['lines']).map(
-                                    (l) => ListTile(
-                                      title: Text(_product(l['productId'])),
-                                      subtitle: Text(
-                                        'Approved ${l['quantity']} · Received ${(d['received'] as Map)[l['productId']] ?? 0}',
-                                      ),
-                                    ),
-                                  ),
-                                  if (d['approvedBy'] == _user && !_isAdmin)
-                                    const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                      ),
-                                      child: NoticeBanner(
-                                        message:
-                                            'You approved this delivery. Another team member must receive it.',
-                                      ),
-                                    ),
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      0,
-                                      12,
-                                      8,
-                                    ),
-                                    child: Wrap(
-                                      spacing: 8,
-                                      children: [
-                                        if (ref.can('deliveries.approve') &&
-                                            d['status'] == 'Draft')
-                                          FilledButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _decide(d, false, true),
-                                            child: const Text(
-                                              'Approve delivery',
-                                            ),
-                                          ),
-                                        if (ref.can('deliveries.approve') &&
-                                            d['status'] == 'Approved')
-                                          OutlinedButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () =>
-                                                      _decide(d, false, false),
-                                            child: const Text('Close delivery'),
-                                          ),
-                                        TextButton(
-                                          onPressed: () => showDetailsDialog(
-                                            context,
-                                            title: '${d['reference']}',
-                                            details: [
-                                              ('Supplier', '${d['supplier']}'),
-                                              ('Status', '${d['status']}'),
-                                              (
-                                                'Created by',
-                                                '${d['createdBy'] ?? '—'}',
-                                              ),
-                                              (
-                                                'Approved by',
-                                                '${d['approvedBy'] ?? 'Not approved'}',
-                                              ),
-                                            ],
-                                          ),
-                                          child: const Text('Details'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          const NoticeBanner(
-                            message:
-                                'Pending requests do not add usable stock. Inspect the delivery before approving.',
-                          ),
-                          if (_exceptions.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: Text('No receiving exceptions.'),
-                            ),
-                          ..._exceptions.map(
-                            (e) => Card(
-                              child: ExpansionTile(
-                                title: Text(
-                                  '${(e['receipt'] as Map)['reference']} · ${e['status']}',
-                                ),
-                                subtitle: Text(e['reason'] as String),
-                                children: [
-                                  ...objects(
-                                    (e['receipt'] as Map)['lines'],
-                                  ).map(
-                                    (l) => ListTile(
-                                      title: Text(_product(l['productId'])),
-                                      subtitle: Text(
-                                        '${l['manufacturerBarcode'] ?? l['manualSelectionReason'] ?? 'Manual selection'}',
-                                      ),
-                                      onTap: () => showDetailsDialog(
-                                        context,
-                                        title: _product(l['productId']),
-                                        details: [
-                                          ('Bottle QR', '${l['qrCode']}'),
-                                          if (l['manufacturerBarcode'] != null)
-                                            (
-                                              'Barcode',
-                                              '${l['manufacturerBarcode']}',
-                                            ),
-                                          if (l['manualSelectionReason'] !=
-                                              null)
-                                            (
-                                              'Manual reason',
-                                              '${l['manualSelectionReason']}',
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  if (e['decisionReason'] != null)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 4,
-                                      ),
-                                      child: Text(
-                                        'Decision: ${e['decisionReason']}',
-                                      ),
-                                    ),
-                                  if (e['status'] == 'Pending' &&
-                                      e['operatorId'] == _user)
-                                    const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                      ),
-                                      child: NoticeBanner(
-                                        message:
-                                            'You cannot approve or reject your own receiving request.',
-                                      ),
-                                    ),
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      4,
-                                      12,
-                                      8,
-                                    ),
-                                    child: Wrap(
-                                      spacing: 8,
-                                      children: [
-                                        if (e['status'] == 'Pending' &&
-                                            e['operatorId'] != _user &&
-                                            ref.can(
-                                              'receiving.exceptions.approve',
-                                            )) ...[
-                                          FilledButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _decide(e, true, true),
-                                            child: const Text(
-                                              'Approve exact stock',
-                                            ),
-                                          ),
-                                          OutlinedButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _decide(e, true, false),
-                                            child: const Text('Reject'),
-                                          ),
-                                        ],
-                                        TextButton(
-                                          onPressed: () => showDetailsDialog(
-                                            context,
-                                            title:
-                                                '${(e['receipt'] as Map)['reference']}',
-                                            details: [
-                                              (
-                                                'Receiver ID',
-                                                '${e['operatorId'] ?? '—'}',
-                                              ),
-                                              if (e['decidedBy'] != null)
-                                                (
-                                                  'Decided by',
-                                                  '${e['decidedBy']}',
-                                                ),
-                                              if (e['decisionReason'] != null)
-                                                (
-                                                  'Decision reason',
-                                                  '${e['decisionReason']}',
-                                                ),
-                                            ],
-                                          ),
-                                          child: const Text('Details'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          if (ref.can('qr.issue')) ...[
-                            FilledButton(
-                              onPressed: _busy ? null : _issue,
-                              child: const Text('Issue QR labels'),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          if (_batches.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: Text('No issued QR batches yet.'),
-                            ),
-                          ..._batches.map(
-                            (b) => Card(
-                              child: ListTile(
-                                title: Text(b['batchReference'] as String),
-                                subtitle: Text('${b['count']} labels'),
-                                trailing: const Icon(Icons.qr_code),
-                                onTap: _busy ? null : () => _batch(b),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+        length: 3,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Deliveries & QR labels'),
+            actions: [
+              const HelpIconButton(
+                title: 'Deliveries & QR labels help',
+                points: _controlsHelpPoints,
+              ),
+              IconButton(
+                onPressed: _busy ? null : _load,
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Refresh',
+              ),
+            ],
+            bottom: const TabBar(
+              tabs: [
+                Tab(text: 'Deliveries'),
+                Tab(text: 'Exceptions'),
+                Tab(text: 'QR labels'),
               ],
             ),
-    ),
-  );
+          ),
+          body: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                  children: [
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: InlineErrorBanner(message: _error!),
+                      ),
+                    if (_busy) const LinearProgressIndicator(),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          ListView(
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              if (ref.can('deliveries.manage')) ...[
+                                FilledButton(
+                                  onPressed: _busy ? null : _createDelivery,
+                                  child: const Text('Prepare delivery'),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (_deliveries.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Text(
+                                    'No expected deliveries for this venue.',
+                                  ),
+                                ),
+                              ..._deliveries.map(
+                                (d) => Card(
+                                  child: ExpansionTile(
+                                    title: Text(
+                                      '${d['reference']} · ${d['status']}',
+                                    ),
+                                    subtitle: Text('${d['supplier']}'),
+                                    children: [
+                                      ...objects(d['lines']).map(
+                                        (l) => ListTile(
+                                          title: Text(_product(l['productId'])),
+                                          subtitle: Text(
+                                            'Approved ${l['quantity']} · Received ${(d['received'] as Map)[l['productId']] ?? 0}',
+                                          ),
+                                        ),
+                                      ),
+                                      if (d['approvedBy'] == _user && !_isAdmin)
+                                        const Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          child: NoticeBanner(
+                                            message:
+                                                'You approved this delivery. Another team member must receive it.',
+                                          ),
+                                        ),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          12,
+                                          0,
+                                          12,
+                                          8,
+                                        ),
+                                        child: Wrap(
+                                          spacing: 8,
+                                          children: [
+                                            if (ref.can('deliveries.approve') &&
+                                                d['status'] == 'Draft')
+                                              FilledButton(
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () =>
+                                                        _decide(d, false, true),
+                                                child: const Text(
+                                                  'Approve delivery',
+                                                ),
+                                              ),
+                                            if (ref.can('deliveries.approve') &&
+                                                d['status'] == 'Approved')
+                                              OutlinedButton(
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () => _decide(
+                                                        d, false, false),
+                                                child: const Text(
+                                                    'Close delivery'),
+                                              ),
+                                            TextButton(
+                                              onPressed: () =>
+                                                  showDetailsDialog(
+                                                context,
+                                                title: '${d['reference']}',
+                                                details: [
+                                                  (
+                                                    'Supplier',
+                                                    '${d['supplier']}'
+                                                  ),
+                                                  ('Status', '${d['status']}'),
+                                                  (
+                                                    'Created by',
+                                                    '${d['createdBy'] ?? '—'}',
+                                                  ),
+                                                  (
+                                                    'Approved by',
+                                                    '${d['approvedBy'] ?? 'Not approved'}',
+                                                  ),
+                                                ],
+                                              ),
+                                              child: const Text('Details'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          ListView(
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              const NoticeBanner(
+                                message:
+                                    'Pending requests do not add usable stock. Inspect the delivery before approving.',
+                              ),
+                              if (_exceptions.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Text('No receiving exceptions.'),
+                                ),
+                              ..._exceptions.map(
+                                (e) => Card(
+                                  child: ExpansionTile(
+                                    title: Text(
+                                      '${(e['receipt'] as Map)['reference']} · ${e['status']}',
+                                    ),
+                                    subtitle: Text(e['reason'] as String),
+                                    children: [
+                                      ...objects(
+                                        (e['receipt'] as Map)['lines'],
+                                      ).map(
+                                        (l) => ListTile(
+                                          title: Text(_product(l['productId'])),
+                                          subtitle: Text(
+                                            '${l['manufacturerBarcode'] ?? l['manualSelectionReason'] ?? 'Manual selection'}',
+                                          ),
+                                          onTap: () => showDetailsDialog(
+                                            context,
+                                            title: _product(l['productId']),
+                                            details: [
+                                              ('Bottle QR', '${l['qrCode']}'),
+                                              if (l['manufacturerBarcode'] !=
+                                                  null)
+                                                (
+                                                  'Barcode',
+                                                  '${l['manufacturerBarcode']}',
+                                                ),
+                                              if (l['manualSelectionReason'] !=
+                                                  null)
+                                                (
+                                                  'Manual reason',
+                                                  '${l['manualSelectionReason']}',
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      if (e['decisionReason'] != null)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 4,
+                                          ),
+                                          child: Text(
+                                            'Decision: ${e['decisionReason']}',
+                                          ),
+                                        ),
+                                      if (e['status'] == 'Pending' &&
+                                          e['operatorId'] == _user)
+                                        const Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          child: NoticeBanner(
+                                            message:
+                                                'You cannot approve or reject your own receiving request.',
+                                          ),
+                                        ),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          12,
+                                          4,
+                                          12,
+                                          8,
+                                        ),
+                                        child: Wrap(
+                                          spacing: 8,
+                                          children: [
+                                            if (e['status'] == 'Pending' &&
+                                                e['operatorId'] != _user &&
+                                                ref.can(
+                                                  'receiving.exceptions.approve',
+                                                )) ...[
+                                              FilledButton(
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () =>
+                                                        _decide(e, true, true),
+                                                child: const Text(
+                                                  'Approve exact stock',
+                                                ),
+                                              ),
+                                              OutlinedButton(
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () =>
+                                                        _decide(e, true, false),
+                                                child: const Text('Reject'),
+                                              ),
+                                            ],
+                                            TextButton(
+                                              onPressed: () =>
+                                                  showDetailsDialog(
+                                                context,
+                                                title:
+                                                    '${(e['receipt'] as Map)['reference']}',
+                                                details: [
+                                                  (
+                                                    'Receiver ID',
+                                                    '${e['operatorId'] ?? '—'}',
+                                                  ),
+                                                  if (e['decidedBy'] != null)
+                                                    (
+                                                      'Decided by',
+                                                      '${e['decidedBy']}',
+                                                    ),
+                                                  if (e['decisionReason'] !=
+                                                      null)
+                                                    (
+                                                      'Decision reason',
+                                                      '${e['decisionReason']}',
+                                                    ),
+                                                ],
+                                              ),
+                                              child: const Text('Details'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          ListView(
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              if (ref.can('qr.issue')) ...[
+                                FilledButton(
+                                  onPressed: _busy ? null : _issue,
+                                  child: const Text('Issue QR labels'),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (_batches.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 16),
+                                  child: Text('No issued QR batches yet.'),
+                                ),
+                              ..._batches.map(
+                                (b) => Card(
+                                  child: ListTile(
+                                    title: Text(b['batchReference'] as String),
+                                    subtitle: Text('${b['count']} labels'),
+                                    trailing: const Icon(Icons.qr_code),
+                                    onTap: _busy ? null : () => _batch(b),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      );
 }

@@ -32,31 +32,35 @@ class ReceivingRepository {
   Future<String> currentUserId() async =>
       (await dio.get('/users/me')).data['id'] as String;
   Future<Map<String, dynamic>> access(String venue) async => object(
-    (await dio.get(
-      '/receiving/access',
-      queryParameters: {'venueId': venue},
-    )).data,
-  );
+        (await dio.get(
+          '/receiving/access',
+          queryParameters: {'venueId': venue},
+        ))
+            .data,
+      );
   Future<List<Map<String, dynamic>>> locations(String venue) async => objects(
-    (await dio.get(
-      '/receiving/locations',
-      queryParameters: {'venueId': venue},
-    )).data,
-  );
+        (await dio.get(
+          '/receiving/locations',
+          queryParameters: {'venueId': venue},
+        ))
+            .data,
+      );
   Future<List<Map<String, dynamic>>> products(
     String venue, {
     String? barcode,
     String? search,
-  }) async => objects(
-    (await dio.get(
-      '/receiving/products',
-      queryParameters: {
-        'venueId': venue,
-        if (barcode != null) 'barcode': barcode,
-        if (search != null) 'search': search,
-      },
-    )).data,
-  );
+  }) async =>
+      objects(
+        (await dio.get(
+          '/receiving/products',
+          queryParameters: {
+            'venueId': venue,
+            if (barcode != null) 'barcode': barcode,
+            if (search != null) 'search': search,
+          },
+        ))
+            .data,
+      );
   Future<void> label(String venue, String code) async {
     await dio.get(
       '/receiving/label',
@@ -65,17 +69,19 @@ class ReceivingRepository {
   }
 
   Future<List<Map<String, dynamic>>> deliveries(String venue) async => objects(
-    (await dio.get(
-      '/receiving/deliveries',
-      queryParameters: {'venueId': venue},
-    )).data,
-  );
+        (await dio.get(
+          '/receiving/deliveries',
+          queryParameters: {'venueId': venue},
+        ))
+            .data,
+      );
   Future<List<Map<String, dynamic>>> users(String venue) async => objects(
-    (await dio.get(
-      '/receiving/users',
-      queryParameters: {'venueId': venue},
-    )).data,
-  );
+        (await dio.get(
+          '/receiving/users',
+          queryParameters: {'venueId': venue},
+        ))
+            .data,
+      );
   Future<void> permission(
     String venue,
     String user,
@@ -114,7 +120,8 @@ class ReceivingRepository {
                     'receipt': command,
                     'reason': command['_exceptionReason'],
                   },
-                )).data,
+                ))
+                    .data,
               );
               return <String, dynamic>{
                 'id': e['id'],
