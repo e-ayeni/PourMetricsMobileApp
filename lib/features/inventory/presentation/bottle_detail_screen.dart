@@ -65,7 +65,9 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
       showPmSnack(context, 'Bottle updated', tone: PmTone.success);
     } catch (_) {
       if (!mounted) return;
-      showPmSnack(context, 'Could not save. Check your connection and try again.', tone: PmTone.danger);
+      showPmSnack(
+          context, 'Could not save. Check your connection and try again.',
+          tone: PmTone.danger);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -103,7 +105,9 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
       context.pop();
     } catch (_) {
       if (!mounted) return;
-      showPmSnack(context, 'Could not retire the bottle. Check your connection and try again.', tone: PmTone.danger);
+      showPmSnack(context,
+          'Could not retire the bottle. Check your connection and try again.',
+          tone: PmTone.danger);
     }
   }
 
@@ -148,82 +152,78 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
           appBar: AppBar(
             title: Text(product),
             actions: [
-              if (isAdmin && !isRetired)
-                _editing
-                    ? TextButton(
-                        onPressed: _saving ? null : _save,
-                        child: _saving
-                            ? SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: context.pm.actionStrong,
-                                ),
-                              )
-                            : Text(
-                                'Save',
-                                style: TextStyle(
-                                  color: context.pm.actionStrong,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                      )
-                    : IconButton(
-                        icon: const Icon(Icons.edit),
-                        onPressed: () => setState(() => _editing = true),
-                      ),
-              if (_editing)
+              if (isAdmin && !isRetired && !_editing)
                 IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(() {
-                    _editing = false;
-                    _populate(d);
-                  }),
+                  tooltip: 'Edit bottle',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => setState(() => _editing = true),
                 ),
             ],
           ),
+          bottomNavigationBar: _editing
+              ? PmActionBar(children: [
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(PmSize.control)),
+                    onPressed: _saving ? null : _save,
+                    child: Text(_saving ? 'Saving…' : 'Save changes'),
+                  ),
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() {
+                              _editing = false;
+                              _populate(d);
+                            }),
+                    child: const Text('Cancel'),
+                  ),
+                ])
+              : null,
           body: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(
+                PmSpace.s4, PmSpace.s2, PmSpace.s4, PmSpace.s8),
             children: [
-              Center(
-                child: Column(
-                  children: [
-                    BottleFillWidget(
-                      width: 70,
-                      height: 150,
-                      fillPercent: fillPct,
-                      isRetired: isRetired,
+              PmCard(
+                child: Row(children: [
+                  BottleLevel(
+                    width: 56,
+                    height: 142,
+                    fillPercent: fillPct,
+                    isRetired: isRetired,
+                  ),
+                  const SizedBox(width: PmSpace.s5),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(product, style: PmText.title),
+                        const SizedBox(height: PmSpace.s2),
+                        Text(
+                          isRetired ? 'Retired' : PmFormat.percent(fillPct),
+                          style: PmText.metricXl,
+                        ),
+                        Text(
+                          PmFormat.grams(weightG),
+                          style: PmText.metricSm
+                              .copyWith(color: context.pm.inkMuted),
+                        ),
+                        const SizedBox(height: PmSpace.s2),
+                        if (isRetired)
+                          const PmStatusChip(
+                              label: 'Retired',
+                              tone: PmTone.neutral,
+                              icon: Icons.block)
+                        else if (BottleLevelRule.isLow(fillPct))
+                          const PmStatusChip(
+                              label: 'Low',
+                              tone: PmTone.attention,
+                              icon: Icons.priority_high),
+                      ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      product,
-                      style: PmText.headline,
-                      textAlign: TextAlign.center,
-                    ),
-                    if (isRetired)
-                      Container(
-                        margin: const EdgeInsets.only(top: 6),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.pm.danger.withAlpha(20),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          'RETIRED',
-                          style: PmText.overline.copyWith(
-                            color: context.pm.danger,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                ]),
               ),
-              const SizedBox(height: 28),
-
+              const SizedBox(height: PmSpace.s4),
               InfoSection(
                 title: 'Bottle details',
                 rows: [
@@ -246,15 +246,9 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                     ),
                   ],
                   InfoRow(label: 'Product', value: product),
-                  InfoRow(
-                    label: 'Fill level',
-                    value:
-                        '${(fillPct * 100).toStringAsFixed(0)}%  (${weightG.toStringAsFixed(0)} g)',
-                  ),
                 ],
               ),
-
-              const SizedBox(height: 16),
+              const SizedBox(height: PmSpace.s4),
               InfoSection(
                 title: 'Location',
                 rows: [
@@ -275,41 +269,36 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                       d['location'] as String? ?? 'Bar',
                       coaster,
                     ),
-                    valueColor: _locationColor(context, 
-                      d['location'] as String? ?? 'Bar',
-                    ),
                   ),
                   InfoRow(
                     label: 'Coaster',
                     value: coaster != null
                         ? '$coaster${barLocation != null ? ' · $barLocation' : ''}'
                         : 'Not on a coaster',
-                    valueColor: coaster != null
-                        ? context.pm.success
-                        : context.pm.inkMuted,
                   ),
                 ],
               ),
-
-              const SizedBox(height: 16),
+              const SizedBox(height: PmSpace.s4),
               InfoSection(
                 title: 'Weights',
                 rows: [
                   InfoRow(
                     label: 'Current',
-                    value: '${weightG.toStringAsFixed(0)} g',
+                    value: PmFormat.grams(weightG),
+                    mono: true,
                   ),
                   InfoRow(
                     label: 'Full',
-                    value: '${fullG.toStringAsFixed(0)} g',
+                    value: PmFormat.grams(fullG),
+                    mono: true,
                   ),
                   InfoRow(
                     label: 'Empty bottle weight',
-                    value: '${emptyG.toStringAsFixed(0)} g',
+                    value: PmFormat.grams(emptyG),
+                    mono: true,
                   ),
                 ],
               ),
-
               if (!isRetired &&
                   ref.can('stock.move') &&
                   (d['location'] == 'Stockroom' || d['location'] == 'Bar')) ...[
@@ -322,16 +311,15 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                   ),
                   label: Text(
                     d['location'] == 'Stockroom'
-                        ? 'Move to Bar'
-                        : 'Move to Stockroom',
+                        ? 'Move to the bar'
+                        : 'Move to the stockroom',
                   ),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(double.infinity, 48),
                   ),
                   onPressed: () async {
-                    final target = d['location'] == 'Stockroom'
-                        ? 'Bar'
-                        : 'Stockroom';
+                    final target =
+                        d['location'] == 'Stockroom' ? 'Bar' : 'Stockroom';
                     try {
                       await ref
                           .read(bottlesListProvider.notifier)
@@ -341,15 +329,21 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                         _data = null;
                         _loadFuture = _fetchBottle();
                       });
-                      showPmSnack(context, 'Moved to $target.', tone: PmTone.success);
+                      showPmSnack(
+                          context,
+                          target == 'Bar'
+                              ? 'Moved to the bar'
+                              : 'Moved to the stockroom',
+                          tone: PmTone.success);
                     } catch (_) {
                       if (!context.mounted) return;
-                      showPmSnack(context, 'Could not move bottle. Check your connection and try again.', tone: PmTone.danger);
+                      showPmSnack(context,
+                          'Could not move bottle. Check your connection and try again.',
+                          tone: PmTone.danger);
                     }
                   },
                 ),
               ],
-
               if (isAdmin && !isRetired) ...[
                 const SizedBox(height: 32),
                 const Divider(),
@@ -381,17 +375,10 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
 String _locationLabel(String location, String? coasterName) =>
     switch (location) {
       'Stockroom' => 'In stockroom',
-      'OnCoaster' => coasterName != null ? 'On coaster' : 'On coaster',
+      'OnCoaster' => 'On coaster',
       'TableService' => 'Table service',
       _ => 'At bar',
     };
-
-Color _locationColor(BuildContext context, String location) => switch (location) {
-  'Stockroom' => context.pm.inkMuted,
-  'OnCoaster' => context.pm.success,
-  'TableService' => context.pm.actionStrong,
-  _ => context.pm.info,
-};
 
 class _VenueDropdown extends ConsumerWidget {
   const _VenueDropdown({required this.currentId, required this.onChanged});
@@ -403,8 +390,8 @@ class _VenueDropdown extends ConsumerWidget {
     final async = ref.watch(venuesListProvider);
     return async.when(
       loading: () => const LinearProgressIndicator(),
-      error: (_, __) =>
-          Text('Failed to load venues', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+      error: (_, __) => Text('Could not load venues',
+          style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
       data: (venues) => DropdownButtonFormField<String>(
         initialValue: currentId,
         decoration: const InputDecoration(),

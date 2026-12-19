@@ -65,9 +65,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     _loadFuture = _fetchProduct();
   }
 
-  Future<Response<dynamic>> _fetchProduct() => ref
-      .read(dioProvider)
-      .get('${ApiConstants.products}/${widget.productId}');
+  Future<Response<dynamic>> _fetchProduct() =>
+      ref.read(dioProvider).get('${ApiConstants.products}/${widget.productId}');
 
   @override
   void dispose() {
@@ -119,7 +118,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final empty = double.tryParse(_emptyWeightCtrl.text);
     final full = double.tryParse(_fullWeightCtrl.text);
     if (empty == null || full == null || full <= empty) {
-      showPmSnack(context, 'Full weight must be greater than empty weight.', tone: PmTone.danger);
+      showPmSnack(context, 'Full weight must be greater than empty weight.',
+          tone: PmTone.danger);
       return;
     }
 
@@ -128,9 +128,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       final changes = {
         'name': _nameCtrl.text.trim(),
         'category': _categoryCtrl.text.trim(),
-        'barcode': _barcodeCtrl.text.trim().isEmpty
-            ? null
-            : _barcodeCtrl.text.trim(),
+        'barcode':
+            _barcodeCtrl.text.trim().isEmpty ? null : _barcodeCtrl.text.trim(),
         'emptyWeightG': empty,
         'fullWeightG': full,
         'bottleVolumeMl': double.tryParse(_bottleVolumeCtrl.text) ?? 700.0,
@@ -159,7 +158,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       showPmSnack(context, 'Product updated', tone: PmTone.success);
     } catch (_) {
       if (!mounted) return;
-      showPmSnack(context, 'Could not save. Check your connection and try again.', tone: PmTone.danger);
+      showPmSnack(
+          context, 'Could not save. Check your connection and try again.',
+          tone: PmTone.danger);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -237,8 +238,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                             try {
                               final empty = capture.emptyWeight!;
                               final full = capture.fullWeight!;
-                              final density =
-                                  capture.calculatedDensity ??
+                              final density = capture.calculatedDensity ??
                                   double.parse(
                                     ((full - empty) / volume).toStringAsFixed(
                                       4,
@@ -256,24 +256,25 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                     d['referenceTemperatureC'],
                                 'standardPourMl':
                                     (d['standardPourMl'] as num?)?.toDouble() ??
-                                    25.0,
-                                'pourToleranceMode': pourToleranceModeToApiValue(
+                                        25.0,
+                                'pourToleranceMode':
+                                    pourToleranceModeToApiValue(
                                   normalizePourToleranceMode(
                                     d['pourToleranceMode'],
                                   ),
                                 ),
                                 'pourToleranceMl':
                                     (d['pourToleranceMl'] as num?)
-                                        ?.toDouble() ??
-                                    3.0,
+                                            ?.toDouble() ??
+                                        3.0,
                                 'pourTolerancePercent':
                                     (d['pourTolerancePercent'] as num?)
-                                        ?.toDouble() ??
-                                    0.1,
+                                            ?.toDouble() ??
+                                        0.1,
                                 'sellingPricePerShot':
                                     (d['sellingPricePerShot'] as num?)
-                                        ?.toDouble() ??
-                                    0.0,
+                                            ?.toDouble() ??
+                                        0.0,
                                 'costPricePerBottle': d['costPricePerBottle'],
                                 'currency': d['currency'] as String? ?? 'NGN',
                               };
@@ -349,70 +350,74 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         final price = (d['sellingPricePerShot'] as num?)?.toDouble() ?? 0;
         final currency = d['currency'] as String? ?? 'NGN';
         final costRaw = d['costPricePerBottle'];
-        final cost = costRaw != null
-            ? formatMoney(costRaw as num, currency)
-            : '—';
+        final cost =
+            costRaw != null ? formatMoney(costRaw as num, currency) : '—';
 
         return Scaffold(
           appBar: AppBar(
             title: Text(name),
             actions: [
-              if (isAdmin)
-                _editing
-                    ? TextButton(
-                        onPressed: _saving ? null : _save,
-                        child: _saving
-                            ? SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: context.pm.actionStrong,
-                                ),
-                              )
-                            : Text(
-                                'Save',
-                                style: TextStyle(
-                                  color: context.pm.actionStrong,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                      )
-                    : IconButton(
-                        icon: const Icon(Icons.edit),
-                        onPressed: () => setState(() => _editing = true),
-                      ),
-              if (_editing)
+              if (isAdmin && !_editing)
                 IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(() {
-                    _editing = false;
-                    _populate(d);
-                  }),
+                  tooltip: 'Edit product',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => setState(() => _editing = true),
                 ),
             ],
           ),
+          bottomNavigationBar: _editing
+              ? PmActionBar(children: [
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(PmSize.control)),
+                    onPressed: _saving ? null : _save,
+                    child: Text(_saving ? 'Saving…' : 'Save changes'),
+                  ),
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() {
+                              _editing = false;
+                              _populate(d);
+                            }),
+                    child: const Text('Cancel'),
+                  ),
+                ])
+              : null,
           body: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(
+                PmSpace.s4, PmSpace.s2, PmSpace.s4, PmSpace.s8),
             children: [
-              Center(
-                child: CircleAvatar(
-                  radius: 36,
-                  backgroundColor: context.pm.actionTint,
-                  child: Text(
-                    name.isNotEmpty ? name[0].toUpperCase() : '?',
-                    style: TextStyle(
-                      fontSize: 30,
-                      color: context.pm.actionStrong,
-                      fontWeight: FontWeight.w700,
+              PmCard(
+                child: Row(children: [
+                  PmProductImage.of(d, size: 72),
+                  const SizedBox(width: PmSpace.s4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, style: PmText.title),
+                        Text(
+                          [
+                            if (category.isNotEmpty) category,
+                            PmFormat.ml(bottleVolume),
+                          ].join(' · '),
+                          style: PmText.bodySm
+                              .copyWith(color: context.pm.inkMuted),
+                        ),
+                        const SizedBox(height: PmSpace.s2),
+                        Text('${formatMoney(price, currency)} a shot',
+                            style: PmText.metricMd),
+                      ],
                     ),
                   ),
-                ),
+                ]),
               ),
-              const SizedBox(height: 8),
-              Center(child: Text(category, style: PmText.bodySm.copyWith(color: context.pm.inkMuted))),
-              const SizedBox(height: 28),
-              if (d['imageUrl'] != null) CatalogueImage(data: d),
+              if (d['imageUrl'] != null) ...[
+                const SizedBox(height: PmSpace.s2),
+                CatalogueImage(data: d),
+              ],
+              const SizedBox(height: PmSpace.s2),
               InfoSection(
                 title: 'Product info',
                 rows: [
@@ -446,7 +451,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ],
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: PmSpace.s4),
               InfoSection(
                 title: 'Weights',
                 rows: [
@@ -474,31 +479,33 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ] else ...[
                     InfoRow(
                       label: 'Empty bottle weight',
-                      value: '${emptyG.toStringAsFixed(0)} g',
+                      value: PmFormat.grams(emptyG),
+                      mono: true,
                     ),
                     InfoRow(
                       label: 'Full weight',
-                      value: '${fullG.toStringAsFixed(0)} g',
+                      value: PmFormat.grams(fullG),
+                      mono: true,
                     ),
                     if (isAdmin)
                       Padding(
-                        padding: const EdgeInsets.only(top: 10),
+                        padding: const EdgeInsets.all(PmSpace.s3),
                         child: OutlinedButton.icon(
                           onPressed: () => _calibrateOnScale(d),
                           icon: const Icon(Icons.scale_outlined, size: 18),
-                          label: const Text('Calibrate on scale'),
+                          label: const Text('Set up on the scale'),
                         ),
                       ),
                   ],
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: PmSpace.s4),
               InfoSection(
                 title: 'Calibration model',
                 rows: [
                   if (_editing) ...[
                     EditRow(
-                      label: 'Bottle Volume (ml)',
+                      label: 'Bottle size (ml)',
                       child: TextFormField(
                         controller: _bottleVolumeCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
@@ -518,7 +525,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       ),
                     ),
                     EditRow(
-                      label: 'Reference Temp (C)',
+                      label: 'Reference temperature (°C)',
                       child: TextFormField(
                         controller: _referenceTemperatureCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
@@ -530,28 +537,30 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ] else ...[
                     InfoRow(
                       label: 'Bottle volume',
-                      value: '${bottleVolume.toStringAsFixed(0)} ml',
+                      value: PmFormat.ml(bottleVolume),
+                      mono: true,
                     ),
                     InfoRow(
                       label: 'Density',
                       value: density.toStringAsFixed(3),
+                      mono: true,
                     ),
                     InfoRow(
                       label: 'Reference temperature',
                       value: referenceTemp == null
                           ? '—'
-                          : '${referenceTemp.toStringAsFixed(1)} C',
+                          : '${referenceTemp.toStringAsFixed(1)} °C',
                     ),
                   ],
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: PmSpace.s4),
               InfoSection(
-                title: 'Pour & Tolerance',
+                title: 'Pour and tolerance',
                 rows: [
                   if (_editing) ...[
                     EditRow(
-                      label: 'Standard Pour (ml)',
+                      label: 'Standard pour (ml)',
                       child: TextFormField(
                         controller: _standardPourCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
@@ -600,7 +609,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ] else ...[
                     InfoRow(
                       label: 'Standard pour',
-                      value: '${pourMl.toStringAsFixed(0)} ml',
+                      value: PmFormat.ml(pourMl),
+                      mono: true,
                     ),
                     InfoRow(label: 'Tolerance mode', value: toleranceMode),
                     InfoRow(
@@ -614,13 +624,13 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ],
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: PmSpace.s4),
               InfoSection(
                 title: 'Pricing',
                 rows: [
                   if (_editing) ...[
                     EditRow(
-                      label: 'Selling Price / Shot',
+                      label: 'Selling price a shot',
                       child: TextFormField(
                         controller: _sellingPriceCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
@@ -630,7 +640,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       ),
                     ),
                     EditRow(
-                      label: 'Cost / Bottle (optional)',
+                      label: 'Cost a bottle (optional)',
                       child: TextFormField(
                         controller: _costPriceCtrl,
                         keyboardType: const TextInputType.numberWithOptions(
@@ -655,9 +665,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ] else ...[
                     InfoRow(
                       label: 'Selling price',
-                      value: '${formatMoney(price, currency)} / shot',
+                      value: '${formatMoney(price, currency)} a shot',
+                      mono: true,
                     ),
-                    InfoRow(label: 'Cost / Bottle', value: cost),
+                    InfoRow(label: 'Cost a bottle', value: cost, mono: true),
                     InfoRow(label: 'Currency', value: currency),
                   ],
                 ],
