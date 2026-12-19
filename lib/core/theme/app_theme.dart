@@ -71,6 +71,7 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: PmText.sans,
       brightness: brightness,
       colorScheme: scheme,
       extensions: [c],

@@ -1,5 +1,7 @@
 import 'features/auth/presentation/session_guard.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -13,6 +15,7 @@ import 'core/notifications/notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _registerFontLicences();
 
   // Eagerly open SQLite so the first cache read is fast.
   await AppDatabase.instance.pendingCount();
@@ -74,4 +77,21 @@ class _PourMetricsAppState extends ConsumerState<PourMetricsApp> {
       debugShowCheckedModeBanner: false,
     );
   }
+}
+
+/// The bundled fonts are under the SIL Open Font License; list them on the
+/// app's licence page.
+void _registerFontLicences() {
+  const fonts = {
+    'DM Sans': 'dmsans',
+    'Space Grotesk': 'spacegrotesk',
+    'Cormorant Garamond': 'cormorantgaramond',
+  };
+  LicenseRegistry.addLicense(() async* {
+    for (final entry in fonts.entries) {
+      final text = await rootBundle
+          .loadString('assets/fonts/licenses/${entry.value}-OFL.txt');
+      yield LicenseEntryWithLineBreaks([entry.key], text);
+    }
+  });
 }

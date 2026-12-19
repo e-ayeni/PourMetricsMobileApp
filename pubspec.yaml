@@ -13,7 +13,6 @@ dependencies:
 
   cupertino_icons: ^1.0.8
   flutter_svg: ^2.0.10+1
-  google_fonts: ^6.2.1
 
   # Pinned LeFu SDK with local credential-logging fixes.
   pp_bluetooth_kit_flutter:
@@ -68,3 +67,29 @@ flutter:
   assets:
     - assets/logos/
     - assets/icons/
+    - assets/fonts/licenses/
+
+  # Bundled so text renders correctly on first launch with no signal.
+  # All three families are under the SIL Open Font License 1.1
+  # (assets/fonts/licenses), registered with the app's licence page.
+  fonts:
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/DMSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/DMSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/DMSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/DMSans-Bold.ttf
+          weight: 700
+    - family: Space Grotesk
+      fonts:
+        - asset: assets/fonts/SpaceGrotesk-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/SpaceGrotesk-Bold.ttf
+          weight: 700
+    - family: Cormorant Garamond
+      fonts:
+        - asset: assets/fonts/CormorantGaramond-Medium.ttf
+          weight: 500

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// The PourMetrics type scale.
 ///
@@ -8,11 +7,16 @@ import 'package:google_fonts/google_fonts.dart';
 /// Styles carry no colour so they work in both themes; colour comes from the
 /// surrounding [DefaultTextStyle] or is set by the widget.
 abstract final class PmText {
+  /// Families bundled in assets/fonts (see pubspec.yaml).
+  static const sans = 'DM Sans';
+  static const numeric = 'Space Grotesk';
+  static const display = 'Cormorant Garamond';
   static const _tabular = [FontFeature.tabularFigures()];
 
   static TextStyle _sans(double size, double height, FontWeight weight,
           {double? letterSpacing}) =>
-      GoogleFonts.dmSans(
+      TextStyle(
+        fontFamily: sans,
         fontSize: size,
         height: height / size,
         fontWeight: weight,
@@ -21,7 +25,8 @@ abstract final class PmText {
 
   static TextStyle _num(double size, double height, FontWeight weight,
           {double? letterSpacing}) =>
-      GoogleFonts.spaceGrotesk(
+      TextStyle(
+        fontFamily: numeric,
         fontSize: size,
         height: height / size,
         fontWeight: weight,
@@ -30,10 +35,16 @@ abstract final class PmText {
       );
 
   // Display: brand moments, at most once per screen.
-  static TextStyle get displayLg => GoogleFonts.cormorantGaramond(
-      fontSize: 36, height: 40 / 36, fontWeight: FontWeight.w500);
-  static TextStyle get displayMd => GoogleFonts.cormorantGaramond(
-      fontSize: 28, height: 34 / 28, fontWeight: FontWeight.w500);
+  static TextStyle get displayLg => TextStyle(
+      fontFamily: display,
+      fontSize: 36,
+      height: 40 / 36,
+      fontWeight: FontWeight.w500);
+  static TextStyle get displayMd => TextStyle(
+      fontFamily: display,
+      fontSize: 28,
+      height: 34 / 28,
+      fontWeight: FontWeight.w500);
 
   // Numerals.
   /// The live reading in the scale dock. One per screen.
