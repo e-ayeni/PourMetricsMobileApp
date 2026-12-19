@@ -31,6 +31,20 @@ class PmOnInverse extends StatelessWidget {
                     : c.onAction),
           ),
         ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: theme.elevatedButtonTheme.style?.copyWith(
+            shape: WidgetStatePropertyAll(mdShape),
+            side: const WidgetStatePropertyAll(BorderSide.none),
+            backgroundColor: WidgetStateProperty.resolveWith((s) =>
+                s.contains(WidgetState.disabled)
+                    ? Colors.transparent
+                    : c.action),
+            foregroundColor: WidgetStateProperty.resolveWith((s) =>
+                s.contains(WidgetState.disabled)
+                    ? c.onInverseMuted
+                    : c.onAction),
+          ),
+        ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             backgroundColor: Colors.transparent,

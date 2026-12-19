@@ -266,7 +266,7 @@ class _RoleDropdown extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: PmRadius.smAll,
       onTap: isActive ? () => _showRolePicker(context, ref) : null,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
@@ -275,7 +275,7 @@ class _RoleDropdown extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: _roleColor(context, currentRole).withAlpha(20),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: PmRadius.smAll,
               border: Border.all(
                   color: _roleColor(context, currentRole).withAlpha(60)),
             ),

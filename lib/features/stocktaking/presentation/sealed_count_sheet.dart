@@ -444,7 +444,7 @@ class _SealedCountSheetState extends State<_SealedCountSheet> {
                       if (_newPhotoBytes != null) ...[
                         const SizedBox(height: 8),
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: PmRadius.smAll,
                           child: Image.memory(
                             _newPhotoBytes!,
                             height: 150,

@@ -178,8 +178,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       _barcode.text = (product['barcodes'] as List).first['code'] as String;
       _barcodeChecked = true;
       final refEmpty = (product['referenceEmptyWeightG'] as num?)?.toDouble();
-      final refDensity = (product['referenceLiquidDensityGPerMl'] as num?)
-          ?.toDouble();
+      final refDensity =
+          (product['referenceLiquidDensityGPerMl'] as num?)?.toDouble();
       final vol = (product['bottleVolumeMl'] as num?)?.toDouble() ?? 0;
       if (refEmpty != null &&
           refEmpty > 0 &&
@@ -379,9 +379,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       'pourToleranceMl': double.parse(_toleranceMl.text),
       'pourTolerancePercent': double.parse(_tolerancePercent.text) / 100,
       'sellingPricePerShot': double.parse(_sellingPrice.text),
-      'costPricePerBottle': _costPrice.text.trim().isEmpty
-          ? null
-          : double.parse(_costPrice.text),
+      'costPricePerBottle':
+          _costPrice.text.trim().isEmpty ? null : double.parse(_costPrice.text),
       'currency': _currency,
     };
   }
@@ -548,15 +547,15 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   }
 
   Widget _buildSetupChoice() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('Before you start', style: PmText.headline),
-      const SizedBox(height: 12),
-      const Text(
-        'Have an empty, dry bottle and a full bottle of the same size ready, with the same cap or pourer.',
-      ),
-    ],
-  );
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Before you start', style: PmText.headline),
+          const SizedBox(height: 12),
+          const Text(
+            'Have an empty, dry bottle and a full bottle of the same size ready, with the same cap or pourer.',
+          ),
+        ],
+      );
 
   Widget _buildDetailsStep() {
     return Column(
@@ -599,9 +598,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
               IconButton(
                 tooltip: 'Check barcode',
                 icon: const Icon(Icons.search),
-                onPressed: _submitting
-                    ? null
-                    : () => _checkBarcode(_barcode.text),
+                onPressed:
+                    _submitting ? null : () => _checkBarcode(_barcode.text),
               ),
           ],
         ),
@@ -725,50 +723,50 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   }
 
   Widget _buildBottleStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('Calibrate bottle on scale', style: PmText.headline),
-      const SizedBox(height: 12),
-      if (!_manualFallback) ...[
-        ProductCalibrationPanel(capture: _capture, locked: _submitting),
-        TextButton(
-          onPressed: _submitting ? null : () => _useManual(true),
-          child: const Text('Enter measured weights manually instead'),
-        ),
-      ] else ...[
-        Text(
-          _usingCatalogueReference
-              ? 'Catalogue reference weights. Full weight is calculated; use the scale to verify.'
-              : 'Enter the actual empty and full bottle weights in grams.',
-        ),
-        const SizedBox(height: 12),
-        _Field(
-          label: 'Empty bottle weight (g)',
-          controller: _emptyWeight,
-          hint: 'Measured grams',
-          numeric: true,
-        ),
-        _Field(
-          label: 'Full bottle weight (g)',
-          controller: _fullWeight,
-          hint: 'Measured grams',
-          numeric: true,
-        ),
-        TextButton(
-          onPressed: _submitting ? null : () => _useManual(false),
-          child: const Text('Use Bluetooth scale instead'),
-        ),
-      ],
-      const SizedBox(height: 16),
-      _SummaryCard(
-        title: _manualReady ? 'Ready to save' : 'Weights needed',
-        lines: [
-          '${_name.text} · ${_bottleVolume.text} ml bottle',
-          '${_standardPour.text} ml shot · $_currency ${_sellingPrice.text} / shot',
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Calibrate bottle on scale', style: PmText.headline),
+          const SizedBox(height: 12),
+          if (!_manualFallback) ...[
+            ProductCalibrationPanel(capture: _capture, locked: _submitting),
+            TextButton(
+              onPressed: _submitting ? null : () => _useManual(true),
+              child: const Text('Enter measured weights manually instead'),
+            ),
+          ] else ...[
+            Text(
+              _usingCatalogueReference
+                  ? 'Catalogue reference weights. Full weight is calculated; use the scale to verify.'
+                  : 'Enter the actual empty and full bottle weights in grams.',
+            ),
+            const SizedBox(height: 12),
+            _Field(
+              label: 'Empty bottle weight (g)',
+              controller: _emptyWeight,
+              hint: 'Measured grams',
+              numeric: true,
+            ),
+            _Field(
+              label: 'Full bottle weight (g)',
+              controller: _fullWeight,
+              hint: 'Measured grams',
+              numeric: true,
+            ),
+            TextButton(
+              onPressed: _submitting ? null : () => _useManual(false),
+              child: const Text('Use Bluetooth scale instead'),
+            ),
+          ],
+          const SizedBox(height: 16),
+          _SummaryCard(
+            title: _manualReady ? 'Ready to save' : 'Weights needed',
+            lines: [
+              '${_name.text} · ${_bottleVolume.text} ml bottle',
+              '${_standardPour.text} ml shot · $_currency ${_sellingPrice.text} / shot',
+            ],
+          ),
         ],
-      ),
-    ],
-  );
+      );
 }
 
 class _StepHeader extends StatelessWidget {
@@ -785,34 +783,13 @@ class _StepHeader extends StatelessWidget {
       "Bottle setup",
     ];
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      decoration: BoxDecoration(
-        color: context.pm.surface,
-        border: Border(bottom: BorderSide(color: context.pm.border)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            "Step ${step + 1} of ${labels.length}",
-            style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
-          ),
-          const SizedBox(height: 4),
-          Text(labels[step], style: PmText.subtitle),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: (step + 1) / labels.length,
-              minHeight: 8,
-              backgroundColor: context.pm.border,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                context.pm.action,
-              ),
-            ),
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          PmSpace.s4, PmSpace.s2, PmSpace.s4, PmSpace.s3),
+      child: PmProgressHeader(
+        done: step + 1,
+        total: labels.length,
+        label: labels[step],
       ),
     );
   }
@@ -841,13 +818,8 @@ class _FooterActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      decoration: BoxDecoration(
-        color: context.pm.surface,
-        border: Border(top: BorderSide(color: context.pm.border)),
-      ),
-      child: Row(
+    return PmActionBar(children: [
+      Row(
         children: [
           if (canGoBack)
             Expanded(
@@ -876,7 +848,7 @@ class _FooterActions extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ]);
   }
 }
 
@@ -888,19 +860,15 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.pm.surfaceSunken,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return PmCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: PmText.subtitle),
           const SizedBox(height: 10),
           for (final line in lines) ...[
-            Text(line, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+            Text(line,
+                style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
             const SizedBox(height: 4),
           ],
         ],
@@ -931,8 +899,8 @@ class _Field extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-          const SizedBox(height: 6),
+          Text(label, style: PmText.label),
+          const SizedBox(height: PmSpace.s1),
           TextFormField(
             key: ValueKey(label),
             controller: controller,

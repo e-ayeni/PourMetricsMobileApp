@@ -149,7 +149,7 @@ mixin _SealedActions on _ShiftDetailBase {
               const SizedBox(height: 8),
               if (localBase64 != null)
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: PmRadius.smAll,
                   child: Image.memory(
                     base64Decode(localBase64),
                     fit: BoxFit.contain,
@@ -175,7 +175,7 @@ mixin _SealedActions on _ShiftDetailBase {
                       );
                     }
                     return ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: PmRadius.smAll,
                       child: Image.memory(snap.data!, fit: BoxFit.contain),
                     );
                   },

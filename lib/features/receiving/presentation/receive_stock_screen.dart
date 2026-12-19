@@ -477,17 +477,24 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                     ),
                   ] else if (_receipt != null) ...[
                     Icon(
-                      Icons.check_circle_outline,
+                      _receipt?['pendingApproval'] == true
+                          ? Icons.pending_outlined
+                          : Icons.check_circle_outline,
                       size: 48,
-                      color: context.pm.success,
+                      color: _receipt?['pendingApproval'] == true
+                          ? context.pm.actionStrong
+                          : context.pm.success,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: PmSpace.s2),
                     Text(
                       _receipt?['pendingApproval'] == true
-                          ? 'Awaiting manager approval — these bottles are not usable stock yet.'
+                          ? 'Waiting for a manager'
                           : 'Stock received',
-                      style: Theme.of(context).textTheme.headlineSmall,
+                      style: PmText.displayMd,
                     ),
+                    if (_receipt?['pendingApproval'] == true)
+                      const Text(
+                          'These bottles are not usable stock until a manager approves them.'),
                     const SizedBox(height: 6),
                     Text(
                       '${(_receipt!['bottles'] as List).length} bottles · ${_receipt!['reference']}',
@@ -500,13 +507,11 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                         ),
                       ),
                     const SizedBox(height: 12),
-                    ...objects(_receipt!['bottles']).map(
-                      (b) => Card(
-                        child: ListTile(
-                          title: Text(
-                            '${b['productName']} · ${b['bottleVolumeMl']} ml',
-                          ),
-                          trailing: const Icon(Icons.chevron_right, size: 18),
+                    PmListGroup(children: [
+                      for (final b in objects(_receipt!['bottles']))
+                        PmListRow(
+                          title: '${b['productName']}',
+                          subtitle: '${b['bottleVolumeMl']} ml',
                           onTap: () => showDetailsDialog(
                             context,
                             title: b['productName'] as String,
@@ -516,8 +521,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                             ],
                           ),
                         ),
-                      ),
-                    ),
+                    ]),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton(
@@ -689,16 +693,18 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                     ] else ...[
                       if (_product!['imageUrl'] != null)
                         CatalogueImage(data: _product!),
-                      Card(
-                        child: ListTile(
-                          title: Text(_product!['name'] as String),
-                          subtitle: Text('${_product!['bottleVolumeMl']} ml'),
+                      PmListGroup(children: [
+                        PmListRow(
+                          title: _product!['name'] as String,
+                          subtitle:
+                              '${_product!['bottleVolumeMl']} ml a bottle',
+                          showChevron: false,
                           trailing: TextButton(
                             onPressed: _busy ? null : () => _chooseProduct(),
                             child: const Text('Change'),
                           ),
                         ),
-                      ),
+                      ]),
                       const SizedBox(height: 8),
                       if (_qrTracking) ...[
                         const Text(
@@ -713,7 +719,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                         ),
                       ] else ...[
                         const Text(
-                          'Scan 1 bottle from the case to verify product & size, then enter bottle or case count.',
+                          'How many bottles of this product came in?',
                         ),
                         const SizedBox(height: 8),
                         Wrap(
@@ -755,58 +761,37 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            IconButton.outlined(
-                              tooltip: 'Decrease quantity',
-                              onPressed: _busy || _quantity <= 1
-                                  ? null
-                                  : () => setState(() => _quantity--),
-                              icon: const Icon(Icons.remove),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              child: Text(
-                                '$_quantity',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                            ),
-                            IconButton.outlined(
-                              tooltip: 'Increase quantity',
-                              onPressed: _busy || _quantity >= 1000
-                                  ? null
-                                  : () => setState(() => _quantity++),
-                              icon: const Icon(Icons.add),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: _busy ? null : _addProductQuantity,
-                                icon: const Icon(Icons.add_shopping_cart),
-                                label: const Text('Add to receipt'),
-                              ),
-                            ),
-                          ],
+                        PmStepper(
+                          value: _quantity,
+                          min: 1,
+                          max: 1000,
+                          semanticLabel: 'Bottles',
+                          onChanged: (v) =>
+                              _busy ? null : setState(() => _quantity = v),
+                        ),
+                        const SizedBox(height: PmSpace.s3),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _addProductQuantity,
+                          icon: const Icon(Icons.add),
+                          label: Text(
+                              'Add ${PmFormat.bottles(_quantity)} to the delivery'),
                         ),
                       ],
                     ],
                     if (_lines.isNotEmpty) ...[
                       const SizedBox(height: 20),
-                      Text(
+                      PmSectionHeader(
                         _qrTracking
-                            ? 'Scanned bottles (${_lines.length}/200)'
-                            : 'Bottles to receive ($_totalBottles)',
-                        style: Theme.of(context).textTheme.titleMedium,
+                            ? 'Scanned bottles · ${_lines.length} of 200'
+                            : 'In this delivery · ${PmFormat.bottles(_totalBottles)}',
                       ),
-                      const SizedBox(height: 6),
-                      ..._lines.map(
-                        (l) => Card(
-                          child: ListTile(
-                            title: Text(
-                              '${l['productName']} · ${l['bottleVolumeMl']} ml${!_qrTracking ? ' × ${(l['quantity'] as int?) ?? 1}' : ''}',
-                            ),
+                      PmListGroup(children: [
+                        for (final l in _lines)
+                          PmListRow(
+                            title: '${l['productName']}',
+                            subtitle:
+                                '${l['bottleVolumeMl']} ml${!_qrTracking ? ' · ${PmFormat.bottles((l['quantity'] as int?) ?? 1)}' : ''}',
+                            showChevron: false,
                             onTap: () => showDetailsDialog(
                               context,
                               title: l['productName'] as String,
@@ -836,8 +821,7 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                                   : () => setState(() => _lines.remove(l)),
                             ),
                           ),
-                        ),
-                      ),
+                      ]),
                       const SizedBox(height: 12),
                       if (_reference.text.trim().isEmpty)
                         const Padding(
@@ -847,6 +831,9 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                           ),
                         ),
                       FilledButton(
+                        style: FilledButton.styleFrom(
+                            minimumSize:
+                                const Size.fromHeight(PmSize.controlLg)),
                         onPressed: _canSubmit
                             ? () => _confirm(exception: !_approvedDelivery)
                             : null,

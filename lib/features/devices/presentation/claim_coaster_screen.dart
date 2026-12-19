@@ -326,7 +326,7 @@ class _ClaimCoasterScreenState extends ConsumerState<ClaimCoasterScreen> {
               height: 240,
               decoration: BoxDecoration(
                 border: Border.all(color: context.pm.action, width: 2.5),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: PmRadius.lgAll,
               ),
             ),
           ),
@@ -338,7 +338,7 @@ class _ClaimCoasterScreenState extends ConsumerState<ClaimCoasterScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.black.withAlpha(140),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: PmRadius.mdAll,
               ),
               child: const Text(
                 'Hold the QR sticker on the underside of the coaster in the frame.',

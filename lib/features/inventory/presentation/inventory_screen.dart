@@ -325,10 +325,10 @@ class _BottleRow extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Padding(
-                padding:
-                    EdgeInsets.fromLTRB(PmSpace.s5, 0, PmSpace.s5, PmSpace.s2),
-                child: Text('Move bottle', style: TextStyle(fontSize: 18)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    PmSpace.s5, 0, PmSpace.s5, PmSpace.s2),
+                child: Text('Move bottle', style: PmText.title),
               ),
               if (location == 'Stockroom')
                 ListTile(

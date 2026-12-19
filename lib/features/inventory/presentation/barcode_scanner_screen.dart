@@ -138,7 +138,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
               height: 160,
               decoration: BoxDecoration(
                 border: Border.all(color: context.pm.action, width: 2.5),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: PmRadius.mdAll,
               ),
             ),
           ),

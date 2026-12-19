@@ -19,7 +19,7 @@ class DeviceSetupScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: context.pm.actionTint,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: PmRadius.mdAll,
               border: Border.all(color: context.pm.action.withAlpha(60)),
             ),
             child: Row(
@@ -98,7 +98,7 @@ class DeviceSetupScreen extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: context.pm.surface,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: PmRadius.mdAll,
               border: Border.all(color: context.pm.border),
             ),
             child: Row(
@@ -212,7 +212,7 @@ class _Step extends StatelessWidget {
                             horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
                           color: context.pm.surface,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: PmRadius.smAll,
                           border: Border.all(color: context.pm.border),
                         ),
                         child: Row(
