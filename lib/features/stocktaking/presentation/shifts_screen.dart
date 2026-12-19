@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/ui/ui.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/ux_helpers.dart';
 import '../../auth/providers/permissions_provider.dart';
@@ -9,9 +10,9 @@ import '../data/stocktake_repository.dart';
 import '../providers/monitoring_provider.dart';
 
 const _shiftsHelpPoints = [
-  'A shift runs in three steps: Opening count, service, and Closing count.',
-  'Pick your shift from the venue schedule (or enter a custom shift name if needed).',
-  'During a count, zero the empty scale, scan a bottle, place it on the scale, wait for the vibration, and tap Accept & Next.',
+  'A shift has three parts: the opening count, service, then the closing count.',
+  'The shift, stock area and scale are picked for you. Tap a row to change one.',
+  'During a count: scan a bottle, stand it on the scale, wait for the buzz, then tap Accept and next.',
 ];
 
 const _customShiftValue = '__custom__';
@@ -206,6 +207,103 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
     }
   }
 
+  String _templateLabel(Map<String, dynamic> t) =>
+      '${t['name']} (${t['startTime']}–${t['endTime']})';
+
+  Future<String?> _choose(
+    String title,
+    List<(String, String, String?)> options,
+    String? current,
+  ) =>
+      showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    PmSpace.s5, 0, PmSpace.s5, PmSpace.s2),
+                child: Text(title, style: PmText.title),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final o in options)
+                      ListTile(
+                        title: Text(o.$2),
+                        subtitle: o.$3 == null ? null : Text(o.$3!),
+                        trailing: o.$1 == current
+                            ? Icon(Icons.check, color: sheet.pm.ink)
+                            : null,
+                        onTap: () => Navigator.pop(sheet, o.$1),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: PmSpace.s2),
+            ],
+          ),
+        ),
+      );
+
+  Future<void> _changeArea() async {
+    final v = await _choose(
+      'Stock area',
+      [for (final l in _locations) (l['id'] as String, l['name'] as String, null)],
+      _location,
+    );
+    if (v == null || v == _location || !mounted) return;
+    setState(() {
+      _location = v;
+      _expected = null;
+    });
+    try {
+      final exp = await ref.read(stocktakeRepositoryProvider).expectedStock(v);
+      if (mounted && _location == v) setState(() => _expected = exp);
+    } catch (_) {}
+  }
+
+  Future<void> _changeScale() async {
+    final v = await _choose(
+      'Scale',
+      [for (final d in _devices) (d['id'] as String, d['barLocation'] as String, null)],
+      _device,
+    );
+    if (v != null && mounted) setState(() => _device = v);
+  }
+
+  Future<void> _changeShift() async {
+    final v = await _choose(
+      'Shift',
+      [
+        for (final t in _templates) (t['id'] as String, _templateLabel(t), null),
+        (_customShiftValue, 'Custom shift…', 'Type a name for this shift'),
+      ],
+      _selectedTemplate,
+    );
+    if (v != null && mounted) setState(() => _selectedTemplate = v);
+  }
+
+  Future<void> _changeVenue(MonitoringAccess a) async {
+    final v = await _choose(
+      'Venue',
+      [for (final v in a.venues) (v['id'] as String, '${v['name']}', null)],
+      a.venueId,
+    );
+    if (v != null && !_busy) {
+      ref.read(selectedVenueProvider.notifier).state = v;
+    }
+  }
+
+  Future<void> _openShift(String id) async {
+    await context.push('/shifts/$id');
+    if (mounted && _loadedVenue != null) await _load(_loadedVenue!);
+  }
+
   @override
   Widget build(BuildContext context) {
     final access = ref.watch(monitoringAccessProvider);
@@ -222,9 +320,24 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
         if (mounted && !_loading) _load(current!.venueId!);
       });
     }
+    final venueName = current?.venues
+        .where((v) => v['id'] == current.venueId)
+        .firstOrNull?['name'] as String?;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shifts'),
+        title: InkWell(
+          borderRadius: PmRadius.smAll,
+          onTap: (current?.venues.length ?? 0) > 1 && !_busy
+              ? () => _changeVenue(current!)
+              : null,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+              child: Text(venueName ?? 'Shifts', overflow: TextOverflow.ellipsis),
+            ),
+            if ((current?.venues.length ?? 0) > 1)
+              const Icon(Icons.expand_more),
+          ]),
+        ),
         actions: [
           const HelpIconButton(
             title: 'Shift counting help',
@@ -244,13 +357,10 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
             },
             itemBuilder: (_) => [
               if (ref.can('devices.manage'))
-                const PopupMenuItem(
-                  value: 'scale',
-                  child: Text('Connect scale'),
-                ),
+                const PopupMenuItem(value: 'scale', child: Text('Connect scale')),
               const PopupMenuItem(
                 value: 'stock',
-                child: Text('Prepare stock & calibration'),
+                child: Text('Prepare stock and calibration'),
               ),
               if (_simulator && _devices.isEmpty && current?.venueId != null)
                 const PopupMenuItem(
@@ -269,51 +379,62 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
         ),
         data: (a) {
           if (a == null || !a.shift) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Shift counting is unavailable for this account.'),
-              ),
+            return const PmEmptyState(
+              title: 'Shift counting is off',
+              message:
+                  'This account does not include shift counting. An administrator can turn it on.',
+              icon: Icons.fact_check_outlined,
             );
           }
           final qrTracking = a.qrTracking;
-          final readyToStart =
-              !_busy &&
-              ref.can('counts.perform') &&
+          final canPerform = ref.can('counts.perform');
+          final readyToStart = !_busy &&
+              canPerform &&
               _device != null &&
               _location != null &&
               (!_usingCustomName || _name.text.trim().isNotEmpty) &&
               (qrTracking
                   ? _bottleCount > 0
                   : (!_productsLoaded || _activeProductCount > 0));
+          final open = _shifts
+              .where((s) =>
+                  ['Opening', 'Trading', 'Closing'].contains(s['status']))
+              .toList();
+          final earlier = _shifts.where((s) => !open.contains(s)).toList();
+          final template = _usingCustomName
+              ? null
+              : _templates.where((t) => t['id'] == _selectedTemplate).firstOrNull;
+          final areaName = _locations
+              .where((l) => l['id'] == _location)
+              .firstOrNull?['name'] as String?;
+          final scaleName = _devices
+              .where((d) => d['id'] == _device)
+              .firstOrNull?['barLocation'] as String?;
+          final sealed = (_expected?['totalSealedBottles'] as num?)?.toInt();
+          final openBottles = (_expected?['totalOpenBottles'] as num?)?.toInt();
+          final productCount = (_expected?['productCount'] as num?)?.toInt();
+
+          String? blocker;
+          if (!canPerform) {
+            blocker = 'You can view shifts but not count. Ask a manager for counting access.';
+          } else if (_devices.isEmpty) {
+            blocker = 'Connect a scale first.';
+          } else if (qrTracking && _bottleCount == 0) {
+            blocker = 'No bottles in this stock area yet.';
+          } else if (!qrTracking && _productsLoaded && _activeProductCount == 0) {
+            blocker = 'Add a product in Stock first.';
+          } else if (_usingCustomName && _name.text.trim().isEmpty) {
+            blocker = 'Give this shift a name below.';
+          }
+
           return RefreshIndicator(
             onRefresh: () async {
               if (a.venueId != null) await _load(a.venueId!);
             },
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(
+                  PmSpace.s4, PmSpace.s2, PmSpace.s4, PmSpace.s8),
               children: [
-                if (a.venues.length > 1) ...[
-                  DropdownButtonFormField<String>(
-                    initialValue: a.venueId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Venue'),
-                    items: a.venues
-                        .map(
-                          (v) => DropdownMenuItem(
-                            value: v['id'] as String,
-                            child: Text('${v['name']}'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: _busy
-                        ? null
-                        : (v) {
-                            ref.read(selectedVenueProvider.notifier).state = v;
-                          },
-                  ),
-                  const SizedBox(height: 16),
-                ],
                 if (_error != null) InlineErrorBanner(message: _error!),
                 if (_loading) const LinearProgressIndicator(),
                 if (a.venueId == null)
@@ -321,218 +442,190 @@ class _ShiftsState extends ConsumerState<ShiftsScreen> {
                     message: 'Ask an administrator to create a venue first.',
                   ),
                 if (!_loading && a.venueId == _loadedVenue) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Start a shift',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 12),
-                          DropdownButtonFormField<String>(
-                            initialValue: _location,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Stock area',
-                            ),
-                            items: _locations
-                                .map(
-                                  (l) => DropdownMenuItem(
-                                    value: l['id'] as String,
-                                    child: Text(l['name'] as String),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: _busy
-                                ? null
-                                : (v) async {
-                                    setState(() {
-                                      _location = v;
-                                      _expected = null;
-                                    });
-                                    if (v != null) {
-                                      try {
-                                        final exp = await ref
-                                            .read(stocktakeRepositoryProvider)
-                                            .expectedStock(v);
-                                        if (mounted && _location == v) {
-                                          setState(() => _expected = exp);
-                                        }
-                                      } catch (_) {}
-                                    }
-                                  },
-                          ),
-                          const SizedBox(height: 12),
-                          if (_devices.isEmpty)
-                            InlineErrorBanner(
-                              message:
-                                  'No scale assigned to this venue. Connect a Bluetooth scale before starting a count.',
-                              actionLabel: ref.can('devices.manage')
-                                  ? 'Connect scale'
-                                  : 'Open Devices',
-                              onAction: () async {
-                                if (ref.can('devices.manage')) {
-                                  await context.push('/devices/bluetooth-scale');
-                                  if (mounted && _loadedVenue != null) {
-                                    await _load(_loadedVenue!);
-                                  }
-                                } else {
-                                  context.go('/devices');
-                                }
-                              },
-                            )
-                          else
-                            DropdownButtonFormField<String>(
-                              initialValue: _device,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Scale',
-                              ),
-                              items: _devices
-                                  .map(
-                                    (d) => DropdownMenuItem(
-                                      value: d['id'] as String,
-                                      child: Text(d['barLocation'] as String),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: _busy
-                                  ? null
-                                  : (v) => setState(() => _device = v),
-                            ),
-                          const SizedBox(height: 12),
-                          if (qrTracking) ...[
-                            if (_bottleCount == 0)
-                              InlineErrorBanner(
-                                message:
-                                    'No bottles in this stock area. Receive bottles in Stock before starting.',
-                                actionLabel: 'Open Stock',
-                                onAction: () => context.go('/inventory'),
-                              )
-                            else
-                              Text(
-                                '$_bottleCount bottles ready in this area.',
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                          ] else if (_productsLoaded &&
-                              _activeProductCount == 0) ...[
-                            InlineErrorBanner(
-                              message:
-                                  'No active products yet. Add at least one product in Stock before starting a shift.',
-                              actionLabel: 'Open Stock',
-                              onAction: () => context.go('/inventory'),
-                            ),
-                          ] else ...[
-                            Builder(
-                              builder: (context) {
-                                final count =
-                                    (_expected?['productCount'] as num?)
-                                        ?.toInt() ??
-                                    0;
-                                final sealed =
-                                    (_expected?['totalSealedBottles'] as num?)
-                                        ?.toInt() ??
-                                    0;
-                                final open =
-                                    (_expected?['totalOpenBottles'] as num?)
-                                        ?.toInt() ??
-                                    0;
-                                final label = count > 0
-                                    ? '$count product${count == 1 ? '' : 's'} expected ($sealed sealed, $open open)'
-                                    : 'Initial count · scan bottles on the shelf to set your baseline.';
-                                return Text(
-                                  label,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                );
-                              },
-                            ),
-                          ],
-                          const SizedBox(height: 12),
-                          if (_templates.isNotEmpty) ...[
-                            DropdownButtonFormField<String>(
-                              key: ValueKey('shift-tpl-$_selectedTemplate'),
-                              initialValue: _selectedTemplate,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Shift',
-                              ),
-                              items: [
-                                ..._templates.map(
-                                  (t) => DropdownMenuItem(
-                                    value: t['id'] as String,
-                                    child: Text(
-                                      '${t['name']} (${t['startTime']}–${t['endTime']})',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                                const DropdownMenuItem(
-                                  value: _customShiftValue,
-                                  child: Text('Custom shift…'),
-                                ),
-                              ],
-                              onChanged: _busy
-                                  ? null
-                                  : (v) =>
-                                        setState(() => _selectedTemplate = v),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          if (_usingCustomName) ...[
-                            TextField(
-                              controller: _name,
-                              decoration: const InputDecoration(
-                                labelText: 'Shift name',
-                              ),
-                              maxLength: 100,
-                            ),
-                            const SizedBox(height: 4),
-                          ],
-                          FilledButton(
-                            onPressed: readyToStart
-                                ? () => _start(qrTracking)
-                                : null,
-                            child: const Text('Start opening count'),
-                          ),
-                        ],
+                  for (final s in open) ...[
+                    PmHero(
+                      overline: StatusWords.shift(s['status'] as String?).label,
+                      title: s['name'] as String,
+                      subtitle: s['scheduledStartTime'] != null
+                          ? '${s['scheduledStartTime']}–${s['scheduledEndTime']}'
+                          : null,
+                      action: FilledButton(
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(PmSize.controlLg)),
+                        onPressed: () => _openShift(s['id'] as String),
+                        child: Text(s['status'] == 'Trading'
+                            ? 'Open shift'
+                            : 'Carry on counting'),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Recent shifts',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  if (_shifts.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        'No shifts yet. Start an opening count above.',
-                      ),
-                    ),
-                  ..._shifts.map((s) {
-                    final start = s['scheduledStartTime'] as String?;
-                    final end = s['scheduledEndTime'] as String?;
-                    final schedule =
-                        start != null && end != null ? '$start–$end · ' : '';
-                    return Card(
-                      child: ListTile(
-                        title: Text(s['name'] as String),
-                        subtitle: Text('$schedule${s['status']}'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () async {
-                          await context.push('/shifts/${s['id']}');
+                    const SizedBox(height: PmSpace.s4),
+                  ],
+                  if (open.isNotEmpty)
+                    const PmSectionHeader('Start another shift'),
+                  if (_devices.isEmpty)
+                    InlineErrorBanner(
+                      message:
+                          'No scale assigned to this venue. Connect a Bluetooth scale before starting a count.',
+                      actionLabel: ref.can('devices.manage')
+                          ? 'Connect scale'
+                          : 'Open Devices',
+                      onAction: () async {
+                        if (ref.can('devices.manage')) {
+                          await context.push('/devices/bluetooth-scale');
                           if (mounted && _loadedVenue != null) {
                             await _load(_loadedVenue!);
                           }
-                        },
+                        } else {
+                          context.go('/devices');
+                        }
+                      },
+                    ),
+                  if (qrTracking && _bottleCount == 0)
+                    InlineErrorBanner(
+                      message:
+                          'No bottles in this stock area. Receive bottles in Stock before starting.',
+                      actionLabel: 'Open Stock',
+                      onAction: () => context.go('/inventory'),
+                    ),
+                  if (!qrTracking && _productsLoaded && _activeProductCount == 0)
+                    InlineErrorBanner(
+                      message:
+                          'No active products yet. Add at least one product in Stock before starting a shift.',
+                      actionLabel: 'Open Stock',
+                      onAction: () => context.go('/inventory'),
+                    ),
+                  PmHero(
+                    overline: open.isEmpty ? 'Ready to start' : 'New shift',
+                    title: template?['name'] as String? ??
+                        (_name.text.trim().isEmpty ? 'New shift' : _name.text.trim()),
+                    subtitle: [
+                      if (template != null)
+                        '${template['startTime']}–${template['endTime']}',
+                      if (areaName != null) areaName,
+                    ].join(' · '),
+                    stats: qrTracking
+                        ? [PmHeroStat('$_bottleCount', 'bottles ready')]
+                        : [
+                            if (productCount != null && productCount > 0) ...[
+                              PmHeroStat('$productCount', 'products'),
+                              PmHeroStat('${sealed ?? 0}', 'sealed'),
+                              PmHeroStat('${openBottles ?? 0}', 'open'),
+                            ],
+                          ],
+                    action: FilledButton(
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(PmSize.controlLg)),
+                      onPressed: readyToStart ? () => _start(qrTracking) : null,
+                      child: const Text('Start opening count'),
+                    ),
+                    footer: Row(children: [
+                      Icon(
+                        scaleName == null
+                            ? Icons.bluetooth_disabled
+                            : Icons.bluetooth_connected,
+                        size: 16,
+                        color: context.pm.onInverseMuted,
                       ),
-                    );
-                  }),
+                      const SizedBox(width: PmSpace.s1),
+                      Expanded(
+                        child: Text(blocker ??
+                            (productCount == 0 || productCount == null
+                                ? (qrTracking
+                                    ? '${scaleName ?? 'Scale'} ready'
+                                    : 'First count here: scan bottles on the shelf to set the baseline.')
+                                : '${scaleName ?? 'Scale'} ready')),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: PmSpace.s3),
+                  PmListGroup(children: [
+                    PmListRow(
+                      title: areaName ?? 'Choose a stock area',
+                      subtitle: 'Stock area',
+                      trailing: _locations.length > 1
+                          ? Text('Change',
+                              style: PmText.label
+                                  .copyWith(color: context.pm.actionStrong))
+                          : null,
+                      showChevron: false,
+                      onTap: _locations.length > 1 && !_busy ? _changeArea : null,
+                    ),
+                    if (_devices.isNotEmpty)
+                      PmListRow(
+                        title: scaleName ?? 'Choose a scale',
+                        subtitle: 'Scale',
+                        trailing: _devices.length > 1
+                            ? Text('Change',
+                                style: PmText.label
+                                    .copyWith(color: context.pm.actionStrong))
+                            : null,
+                        showChevron: false,
+                        onTap:
+                            _devices.length > 1 && !_busy ? _changeScale : null,
+                      ),
+                    if (_templates.isNotEmpty)
+                      PmListRow(
+                        title: template == null
+                            ? 'Custom shift…'
+                            : _templateLabel(template),
+                        subtitle: 'Shift',
+                        trailing: Text('Change',
+                            style: PmText.label
+                                .copyWith(color: context.pm.actionStrong)),
+                        showChevron: false,
+                        onTap: _busy ? null : _changeShift,
+                      ),
+                    if (_usingCustomName)
+                      Padding(
+                        padding: const EdgeInsets.all(PmSpace.s4),
+                        child: TextField(
+                          controller: _name,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(
+                            labelText: 'Shift name',
+                            hintText: 'Friday late',
+                          ),
+                          maxLength: 100,
+                        ),
+                      ),
+                  ]),
+                  const SizedBox(height: PmSpace.s6),
+                  PmSectionHeader('Earlier shifts'),
+                  if (earlier.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: PmSpace.s4),
+                      child: Text(
+                        'No shifts yet. Your first count sets the baseline.',
+                        style: PmText.body.copyWith(color: context.pm.inkMuted),
+                      ),
+                    )
+                  else
+                    PmListGroup(children: [
+                      for (final s in earlier)
+                        Builder(builder: (context) {
+                          final words =
+                              StatusWords.shift(s['status'] as String?);
+                          final start = s['scheduledStartTime'] as String?;
+                          final end = s['scheduledEndTime'] as String?;
+                          return PmListRow(
+                            title: s['name'] as String,
+                            subtitle: start != null && end != null
+                                ? '$start–$end'
+                                : null,
+                            trailing: PmStatusChip(
+                              label: words.label,
+                              tone: words.tone,
+                              icon: switch (words.tone) {
+                                PmTone.success => Icons.check_circle_outline,
+                                PmTone.attention => Icons.pending_outlined,
+                                PmTone.info => Icons.local_bar_outlined,
+                                _ => null,
+                              },
+                            ),
+                            onTap: () => _openShift(s['id'] as String),
+                          );
+                        }),
+                    ]),
                 ],
               ],
             ),

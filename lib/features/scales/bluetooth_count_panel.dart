@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/ui/ui.dart';
 import '../../core/widgets/ux_helpers.dart';
 import '../inventory/presentation/barcode_scanner_screen.dart';
 import '../stocktaking/data/offline_count_sync.dart';
@@ -61,6 +61,7 @@ class BluetoothCountPanel extends ConsumerStatefulWidget {
     required this.onRefresh,
     this.qrTracking,
     this.onRecordSealed,
+    this.productRequest,
   });
   final Map<String, dynamic> session;
   final String identifier;
@@ -68,6 +69,10 @@ class BluetoothCountPanel extends ConsumerStatefulWidget {
   final Future<void> Function() onRefresh;
   final bool? qrTracking;
   final Future<void> Function([Map<String, dynamic>? product])? onRecordSealed;
+
+  /// Set to a product id to tell the dock which product is about to be
+  /// weighed (the "Weigh" button on a count row), skipping the scan.
+  final ValueNotifier<String?>? productRequest;
   @override
   ConsumerState<BluetoothCountPanel> createState() =>
       _BluetoothCountPanelState();
@@ -85,6 +90,29 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
     super.initState();
     unawaited(_prepare());
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _changed());
+    widget.productRequest?.addListener(_weighRequested);
+  }
+
+  void _weighRequested() {
+    final id = widget.productRequest?.value;
+    final capture = _capture;
+    if (id == null || capture == null) return;
+    widget.productRequest!.value = null;
+    final product = objects(capture.context['products'])
+        .where((p) => p['id'] == id || p['productId'] == id)
+        .firstOrNull;
+    if (product == null || capture.hasPlacement) return;
+    try {
+      capture.beginProduct(
+        product,
+        identification: 'ProductSearch',
+        accessoryOffset: _pourerOffsetG,
+      );
+      _error = null;
+    } catch (e) {
+      _error = e.toString().replaceFirst('Bad state: ', '');
+    }
+    _changed();
   }
 
   Future<void> _prepare({bool refresh = false}) async {
@@ -119,7 +147,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
     if (!mounted) return;
     final capture = _capture;
     if (capture?.canAccept == true && _notified.add(capture!.placementId!)) {
-      unawaited(HapticFeedback.mediumImpact());
+      unawaited(PmHaptics.stable());
     }
     setState(() {});
   }
@@ -164,9 +192,11 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
         result['value'] as String,
         identification: result['method'] as String,
       );
+      unawaited(PmHaptics.scanned());
       _error = null;
     } catch (e) {
       _error = e.toString().replaceFirst('Bad state: ', '');
+      unawaited(PmHaptics.problem());
     }
     _changed();
   }
@@ -181,9 +211,11 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
         result['value'] as String,
         accessoryOffset: _pourerOffsetG,
       );
+      unawaited(PmHaptics.scanned());
       _error = null;
     } catch (e) {
       _error = e.toString().replaceFirst('Bad state: ', '');
+      unawaited(PmHaptics.problem());
     }
     _changed();
   }
@@ -267,6 +299,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
       _error = null;
     } catch (e) {
       _error = e.toString().replaceFirst('Bad state: ', '');
+      unawaited(PmHaptics.problem());
     }
     _changed();
   }
@@ -354,6 +387,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
 
   @override
   void dispose() {
+    widget.productRequest?.removeListener(_weighRequested);
     _timer?.cancel();
     _capture?.removeListener(_changed);
     _capture?.dispose();
@@ -366,232 +400,321 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
     ref.watch(offlineCountSyncProvider);
     final c = _capture;
     if (c != null) c.paused = widget.paused;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    final pm = context.pm;
+    final reading = scale.lastReading;
+    final grams = reading == null ? null : PmFormat.grams(reading.grams);
+    final qr = c?.qrTracking ?? widget.qrTracking ?? true;
+    final canSealed = widget.onRecordSealed != null && !qr;
+
+    // Work out the one thing to say, in the order staff meet it.
+    late final PmDockState state;
+    late final String strip;
+    String? stripTrailing = grams;
+    final body = <Widget>[];
+
+    Widget step(PmDockStep step) {
+      if (c == null || !c.matchesScale || c.hasPlacement) return step;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: step),
+          HelpIconButton(
+            title: 'Scale help',
+            tooltip: 'Scale help',
+            points: qr ? _countHelpPointsQr : _countHelpPointsBarcode,
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Scale options',
+            iconColor: pm.onInverse,
+            enabled: !c.busy && !widget.paused,
+            onSelected: (action) {
+              if (action == 'refresh') {
+                _prepare(refresh: true);
+              } else if (action == 'zero') {
+                _zeroScale(scale);
+              } else if (action == 'disconnect') {
+                scale.disconnect();
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'zero',
+                child: Text(scale.supportsRemoteZero
+                    ? 'Zero empty scale'
+                    : 'Zero using scale button'),
+              ),
+              const PopupMenuItem(
+                value: 'refresh',
+                child: Text('Refresh checklist and calibration'),
+              ),
+              const PopupMenuItem(
+                value: 'disconnect',
+                child: Text('Disconnect scale'),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    if (c == null) {
+      if (_error != null) {
+        state = PmDockState.lost;
+        strip = 'Count not ready';
+        stripTrailing = null;
+        body.addAll([
+          const PmDockStep('Could not get this count ready',
+              hint: 'Your readings are safe. Check the signal and try again.'),
+          const SizedBox(height: PmSpace.s3),
+          InlineErrorBanner(message: _error!),
+          FilledButton(
+            onPressed: _prepare,
+            style: _lg,
+            child: const Text('Retry preparation'),
+          ),
+        ]);
+      } else {
+        state = PmDockState.neutral;
+        strip = 'Getting ready';
+        stripTrailing = null;
+        body.addAll([
+          const PmDockStep('Preparing this count…'),
+          const SizedBox(height: PmSpace.s3),
+          const LinearProgressIndicator(),
+        ]);
+      }
+    } else if (!scale.connected) {
+      state = PmDockState.lost;
+      strip = 'Scale not connected';
+      stripTrailing = null;
+      body.addAll([
+        const PmDockStep('Wake the scale',
+            hint:
+                'Your readings are safe. Press the button on the scale, then connect it.'),
+        const SizedBox(height: PmSpace.s3),
+        const ScaleConnectionControls(compact: true),
+        if (canSealed) ...[
+          const SizedBox(height: PmSpace.s2),
+          TextButton(
+            onPressed: c.busy || widget.paused ? null : () => widget.onRecordSealed!(),
+            child: const Text('Carry on with sealed bottles'),
+          ),
+        ],
+      ]);
+    } else if (!c.matchesScale) {
+      state = PmDockState.lost;
+      strip = 'Wrong scale';
+      body.addAll([
+        const PmDockStep('Connect the scale for this count',
+            hint: 'Disconnect this scale and connect the one assigned to the count.'),
+        const SizedBox(height: PmSpace.s3),
+        const InlineErrorBanner(
+          message:
+              'Wrong scale connected. Disconnect and connect the scale assigned to this count.',
+        ),
+        const ScaleConnectionControls(compact: true),
+      ]);
+    } else if (!c.hasPlacement) {
+      final clear = reading?.platformEmpty == true;
+      final enabled = !c.busy && !widget.paused && clear;
+      state = clear ? PmDockState.clear : PmDockState.notClear;
+      strip = clear ? 'Scale clear' : 'Clear the scale';
+      body.addAll([
+        step(clear
+            ? const PmDockStep('Scan a bottle',
+                hint: 'Then stand it on the scale.')
+            : const PmDockStep('Take everything off the scale',
+                hint: 'Then scan the next bottle.')),
+        const SizedBox(height: PmSpace.s3),
+        FilledButton.icon(
+          onPressed: enabled ? _scan : null,
+          style: _lg,
+          icon: Icon(qr ? Icons.qr_code_scanner : Icons.barcode_reader),
+          label: Text(qr ? 'Scan QR sticker' : 'Scan barcode'),
+        ),
+        if (!qr) ...[
+          const SizedBox(height: PmSpace.s2),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: enabled ? _pickProductToWeigh : null,
+                child: const Text('Find product'),
+              ),
+            ),
+            if (canSealed) ...[
+              const SizedBox(width: PmSpace.s2),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: c.busy || widget.paused
+                      ? null
+                      : () => widget.onRecordSealed!(),
+                  child: const Text('Count sealed'),
+                ),
+              ),
+            ],
+          ]),
+          const SizedBox(height: PmSpace.s1),
+          _PourerSwitch(
+            value: _pourerOffsetG > 0,
+            onChanged: (v) => setState(() => _pourerOffsetG = v ? 15 : 0),
+          ),
+        ],
+      ]);
+    } else if (c.awaitingRemoval) {
+      state = PmDockState.saved;
+      strip = 'Saved';
+      body.addAll([
+        PmDockStep('Lift the bottle off',
+            hint: c.productName == null
+                ? 'The next scan starts when the scale is clear.'
+                : '${c.productName} is counted.'),
+        if (reading?.platformEmpty == true) ...[
+          const SizedBox(height: PmSpace.s3),
+          OutlinedButton(
+            onPressed: c.busy ? null : c.confirmRemoval,
+            child: const Text('Retry bottle removal'),
+          ),
+        ],
+      ]);
+    } else {
+      final ready = c.canAccept;
+      final ml = c.quantity;
+      final capacity = c.capacityMl;
+      final fraction = ml != null && capacity != null && capacity > 0
+          ? (ml / capacity).clamp(0.0, 1.0)
+          : null;
+      final outOfRange = ml == null && c.grams != null;
+      state = ready
+          ? PmDockState.stable
+          : (outOfRange ? PmDockState.notClear : PmDockState.settling);
+      strip = ready
+          ? 'Stable'
+          : (outOfRange ? 'Check this bottle' : 'Hold still');
+      stripTrailing = c.grams == null ? grams : PmFormat.grams(c.grams!);
+      body.addAll([
+        if (c.productName != null)
+          Text(c.productName!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: PmText.subtitle.copyWith(color: pm.onInverse)),
+        const SizedBox(height: PmSpace.s2),
+        Row(children: [
+          BottleLevel(
+            fillPercent: fraction ?? 0,
+            width: 40,
+            height: 102,
+            onInverse: true,
+          ),
+          const SizedBox(width: PmSpace.s4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Expanded(child: ScaleConnectionControls(compact: true)),
-                if (c != null && c.matchesScale) ...[
-                  HelpIconButton(
-                    title: 'Scale help',
-                    tooltip: 'Scale help',
-                    points: c.qrTracking
-                        ? _countHelpPointsQr
-                        : _countHelpPointsBarcode,
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: 'Scale options',
-                    enabled: !c.busy && !widget.paused && !c.hasPlacement,
-                    onSelected: (action) {
-                      if (action == 'refresh') {
-                        _prepare(refresh: true);
-                      } else if (action == 'zero') {
-                        _zeroScale(scale);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'zero',
-                        child: Text(
-                          scale.supportsRemoteZero
-                              ? 'Zero empty scale'
-                              : 'Zero using scale button',
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'refresh',
-                        child: Text('Refresh checklist and calibration'),
-                      ),
-                    ],
-                  ),
-                ],
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      ml == null ? '—' : PmFormat.count(ml),
+                      style: PmText.metric2xl.copyWith(
+                          color: ready ? pm.onInverse : pm.onInverseMuted),
+                    ),
+                    const SizedBox(width: PmSpace.s1),
+                    Text('ml',
+                        style: PmText.metricMd
+                            .copyWith(color: pm.onInverseMuted)),
+                  ],
+                ),
+                Text(
+                  ready
+                      ? (fraction == null
+                          ? 'Ready to save'
+                          : '${PmFormat.percent(fraction)} full')
+                      : (outOfRange ? 'Outside this bottle\'s range' : 'Settling'),
+                  style: PmText.metricSm.copyWith(color: pm.onInverseMuted),
+                ),
               ],
             ),
-            if (c == null) ...[
-              const SizedBox(height: 8),
-              if (_error != null)
-                InlineErrorBanner(
-                  message: _error!,
-                  actionLabel: 'Retry preparation',
-                  onAction: _prepare,
-                )
-              else
-                const Text('Preparing this count…'),
-            ],
-            if (c != null && scale.connected && !c.matchesScale)
-              const InlineErrorBanner(
-                message:
-                    'Wrong scale connected. Disconnect and connect the scale assigned to this count.',
+          ),
+        ]),
+        if (outOfRange) ...[
+          const SizedBox(height: PmSpace.s2),
+          Text(c.guidance,
+              style: PmText.bodySm.copyWith(color: pm.onInverseMuted)),
+        ],
+        const SizedBox(height: PmSpace.s3),
+        if (ready)
+          FilledButton.icon(
+            style: _lg,
+            onPressed: () async {
+              await c.accept();
+              if (mounted) await widget.onRefresh();
+            },
+            icon: const Icon(Icons.check),
+            label: const Text('Accept and next'),
+          )
+        else
+          const PmWaitingButton(label: 'Waiting for a steady reading'),
+        if (!c.busy)
+          Row(children: [
+            Expanded(
+              child: TextButton(
+                onPressed: () {
+                  c.cancelPlacement();
+                  _changed();
+                },
+                child: const Text('Not this bottle'),
               ),
-            if (c != null && c.matchesScale) ...[
-              const SizedBox(height: 8),
-              if (!c.hasPlacement) ...[
-                if (scale.lastReading != null)
-                  Text(
-                    '${scale.lastReading!.grams.toStringAsFixed(1)} g',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                const SizedBox(height: 4),
-                Text(
-                  scale.lastReading?.platformEmpty == true
-                      ? 'Scan next bottle'
-                      : 'Remove everything from the scale',
-                  style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (widget.onRecordSealed != null && c.productId != null)
+              Expanded(
+                child: TextButton(
+                  onPressed: () {
+                    final pid = c.productId;
+                    c.cancelPlacement();
+                    if (pid != null) widget.onRecordSealed!({'id': pid});
+                  },
+                  child: const Text('It is sealed'),
                 ),
-                const SizedBox(height: 12),
-                if (!c.qrTracking) ...[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('No pourer'),
-                        selected: _pourerOffsetG == 0,
-                        onSelected: (_) => setState(() => _pourerOffsetG = 0),
-                      ),
-                      ChoiceChip(
-                        label: const Text('Pourer +15 g'),
-                        selected: _pourerOffsetG == 15,
-                        onSelected: (_) => setState(() => _pourerOffsetG = 15),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                FilledButton.icon(
-                  onPressed:
-                      c.busy ||
-                          widget.paused ||
-                          scale.lastReading?.platformEmpty != true
-                      ? null
-                      : _scan,
-                  icon: Icon(
-                    c.qrTracking ? Icons.qr_code_scanner : Icons.barcode_reader,
-                  ),
-                  label: Text(
-                    c.qrTracking ? 'Scan bottle QR' : 'Scan bottle barcode',
-                  ),
-                ),
-                if (!c.qrTracking) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed:
-                              c.busy ||
-                                  widget.paused ||
-                                  scale.lastReading?.platformEmpty != true
-                              ? null
-                              : _pickProductToWeigh,
-                          icon: const Icon(Icons.search, size: 18),
-                          label: const Text('Pick product'),
-                        ),
-                      ),
-                      if (widget.onRecordSealed != null) ...[
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: c.busy || widget.paused
-                                ? null
-                                : () => widget.onRecordSealed!(),
-                            icon: const Icon(
-                              Icons.inventory_2_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('Sealed count'),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ],
-              if (c.hasPlacement) ...[
-                if (c.productName != null)
-                  Text(
-                    c.productName!,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                if (c.quantity != null)
-                  Text(
-                    '${c.quantity!.toStringAsFixed(1)} ml',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                if (c.grams != null) Text('${c.grams!.toStringAsFixed(1)} g'),
-                const SizedBox(height: 8),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    c.guidance,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                if (c.canAccept) ...[
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () async {
-                      await c.accept();
-                      if (mounted) await widget.onRefresh();
-                    },
-                    child: const Text('Accept & Next'),
-                  ),
-                ],
-                if (!c.awaitingRemoval &&
-                    !c.busy &&
-                    widget.onRecordSealed != null &&
-                    c.productId != null) ...[
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: () {
-                      final pid = c.productId;
-                      c.cancelPlacement();
-                      if (pid != null) {
-                        widget.onRecordSealed!({'id': pid});
-                      }
-                    },
-                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                    label: const Text('Unopened? Count as sealed instead'),
-                  ),
-                ],
-                if (c.awaitingRemoval &&
-                    scale.lastReading?.platformEmpty == true) ...[
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: c.busy ? null : c.confirmRemoval,
-                    child: const Text('Retry bottle removal'),
-                  ),
-                ],
-              ],
-            ],
-            if (_error != null && c != null)
-              InlineErrorBanner(message: _error!),
-            if (c?.error != null) InlineErrorBanner(message: c!.error!),
-            FutureBuilder<List<Map<String, dynamic>>>(
-              future: ref
-                  .read(offlineCountSyncProvider)
-                  .commands(widget.session['id'] as String),
-              builder: (context, snapshot) {
-                final blocked = (snapshot.data ?? [])
-                    .where(
-                      (r) => ['blocked', 'reviewPending'].contains(r['status']),
-                    )
-                    .toList();
-                if (blocked.isEmpty) return const SizedBox.shrink();
-                return Column(
-                  children: [
-                    const SizedBox(height: 8),
+              ),
+          ]),
+      ]);
+    }
+
+    return PmScaleDock(
+      state: state,
+      stripLabel: strip,
+      stripTrailing: stripTrailing,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ...body,
+          if (_error != null && c != null) InlineErrorBanner(message: _error!),
+          if (c?.error != null) InlineErrorBanner(message: c!.error!),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: ref
+                .read(offlineCountSyncProvider)
+                .commands(widget.session['id'] as String),
+            builder: (context, snapshot) {
+              final blocked = (snapshot.data ?? [])
+                  .where(
+                    (r) => ['blocked', 'reviewPending'].contains(r['status']),
+                  )
+                  .toList();
+              if (blocked.isEmpty) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: PmSpace.s2),
+                child: Theme(
+                  data: Theme.of(context),
+                  child: PmListGroup(children: [
                     for (final row in blocked)
                       ListTile(
-                        contentPadding: EdgeInsets.zero,
+                        textColor: pm.ink,
                         title: const Text('Accepted reading needs review'),
                         subtitle: Text(
                           row['status'] == 'reviewPending'
-                              ? 'Review decision awaiting sync.'
+                              ? 'Review decision waiting to upload.'
                               : '${(row['payload']['productName'] as String?) ?? _bottleLabel(row['payload']['bottleId'] as String?)} · ${row['issue'] ?? 'Retry or review before finalising.'}',
                         ),
                         onTap: () => showDetailsDialog(
@@ -600,10 +723,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                             row['payload']['bottleId'] as String?,
                           ),
                           details: [
-                            (
-                              'Bottle ID',
-                              '${row['payload']['bottleId'] ?? '—'}',
-                            ),
+                            ('Bottle ID', '${row['payload']['bottleId'] ?? '—'}'),
                             (
                               'Issue',
                               '${row['issue'] ?? 'Needs review before finalising.'}',
@@ -629,7 +749,7 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                                 itemBuilder: (_) => const [
                                   PopupMenuItem(
                                     value: 'retry',
-                                    child: Text('Retry sync'),
+                                    child: Text('Retry upload'),
                                   ),
                                   PopupMenuItem(
                                     value: 'review',
@@ -639,17 +759,46 @@ class _BluetoothCountPanelState extends ConsumerState<BluetoothCountPanel> {
                               )
                             : null,
                       ),
-                  ],
-                );
-              },
-            ),
-            if (c?.busy == true) ...[
-              const SizedBox(height: 8),
-              const LinearProgressIndicator(),
-            ],
+                  ]),
+                ),
+              );
+            },
+          ),
+          if (c?.busy == true) ...[
+            const SizedBox(height: PmSpace.s2),
+            const LinearProgressIndicator(),
           ],
-        ),
+        ],
       ),
     );
   }
+
+  static final _lg = FilledButton.styleFrom(
+    minimumSize: const Size.fromHeight(PmSize.controlLg),
+    textStyle: PmText.button.copyWith(fontSize: 18),
+  );
+}
+
+class _PourerSwitch extends StatelessWidget {
+  const _PourerSwitch({required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+        child: InkWell(
+          onTap: () => onChanged(!value),
+          child: SizedBox(
+            height: PmSize.touch,
+            child: Row(children: [
+              Switch(value: value, onChanged: onChanged),
+              const SizedBox(width: PmSpace.s2),
+              Expanded(
+                child: Text('Pourers fitted (+15 g)',
+                    style: PmText.label.copyWith(color: context.pm.onInverse)),
+              ),
+            ]),
+          ),
+        ),
+      );
 }

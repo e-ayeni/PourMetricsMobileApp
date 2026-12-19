@@ -228,7 +228,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Stop service & start closing count'), findsOneWidget);
+      expect(find.text('Start closing count'), findsOneWidget);
       expect(find.text('Record movement'), findsOneWidget);
       expect(find.text('Transfer stock'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

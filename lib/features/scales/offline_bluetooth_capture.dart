@@ -47,6 +47,9 @@ class OfflineBluetoothCapture extends ChangeNotifier {
   bool get awaitingRemoval => _acceptedPayload != null;
   bool get hasPlacement => placementId != null;
   String? get productName => _bottle?['productName'] as String?;
+
+  /// Bottle size of the placed product, for showing how full it is.
+  double? get capacityMl => (_bottle?['bottleVolumeMl'] as num?)?.toDouble();
   double? get grams => _locked != null
       ? (_locked!['weightG'] as num).toDouble()
       : _window.isEmpty
@@ -270,7 +273,7 @@ class OfflineBluetoothCapture extends ChangeNotifier {
     }).toList();
     if (matches.isEmpty) {
       throw StateError(
-        'Barcode $code is not linked to an active product. Add it in Stock or tap Pick product.',
+        'Barcode $code is not linked to an active product. Add it in Stock or tap Find product.',
       );
     }
     beginProduct(

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/ui/ui.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/ux_helpers.dart';
 import '../../auth/providers/permissions_provider.dart';
@@ -15,18 +16,29 @@ import '../data/offline_count_sync.dart';
 import '../data/sales_csv.dart';
 import '../data/stocktake_repository.dart';
 import '../providers/monitoring_provider.dart';
+import '../domain/count_models.dart';
+import 'count_review_screen.dart';
 import 'sealed_count_sheet.dart';
+import 'widgets/count_row.dart';
 
 const _countingHelpPoints = [
-  'Count open bottles on the scale and record unopened bottles using Sealed count.',
-  'PourMetrics uses each product’s saved empty bottle weight and calibration to estimate remaining liquor in ml.',
-  'Tap any item in the list to view details, mark finished products (0 ml), or enter a manual reading.',
-  'Use the top-right menu during service to record movements, transfers, or sales imports.',
+  'Sealed bottles: tap the expected number on the row, or Different to change it. No scale needed.',
+  'Open bottles: scan, stand the bottle on the scale, wait for the buzz, then tap Accept and next.',
+  'Finished products: tap None left.',
+  'Tap a row for more: shelf photo, a reading by hand, or removing a count.',
+  'Every reading is saved on this phone straight away, even with no signal.',
 ];
 
+enum _CountFilter { toCount, counted, check }
+
 class ShiftDetailScreen extends ConsumerStatefulWidget {
-  const ShiftDetailScreen({super.key, required this.shiftId});
+  const ShiftDetailScreen({super.key, required this.shiftId, this.weighRequest});
   final String shiftId;
+
+  /// Lets tests and the design gallery ask the scale dock to weigh a
+  /// product, as the Weigh button on a count row does.
+  @visibleForTesting
+  final ValueNotifier<String?>? weighRequest;
   @override
   ConsumerState<ShiftDetailScreen> createState() => _ShiftDetailState();
 }
@@ -40,6 +52,10 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
   Timer? _timer;
   final _notifiedPlacements = <(String, String)>{};
   (String, Map<String, dynamic>)? _pendingAdjustment;
+  _CountFilter _filter = _CountFilter.toCount;
+  final _ownWeighRequest = ValueNotifier<String?>(null);
+  ValueNotifier<String?> get _weighRequest =>
+      widget.weighRequest ?? _ownWeighRequest;
   StocktakeRepository get _repo => ref.read(stocktakeRepositoryProvider);
   Map<String, dynamic> get _shift => object(_data!['shift']);
   Map<String, dynamic>? get _session => _data == null
@@ -59,6 +75,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
   @override
   void dispose() {
     _timer?.cancel();
+    _ownWeighRequest.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -110,7 +127,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
               candidate['state'] == 'ReadyToAccept' &&
               placementId != null &&
               _notifiedPlacements.add((session['id'] as String, placementId))) {
-            unawaited(HapticFeedback.mediumImpact());
+            unawaited(PmHaptics.stable());
           }
         }
         setState(() {
@@ -559,29 +576,33 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
     );
   }
 
-  Future<void> _finalise(Map<String, dynamic> session) async {
+  Future<bool> _finalise(Map<String, dynamic> session) async {
     final sync = ref.read(offlineCountSyncProvider);
     await sync.sync();
     if (await sync.hasUnsettled(session['id'] as String)) {
       if (mounted) {
         setState(
           () => _error =
-              'Remove the last bottle and reconnect to sync all readings before finalising.',
+              'Lift the last bottle off and reconnect so every reading uploads before finalising.',
         );
       }
-      return;
+      return false;
     }
 
     final entries = objects(session['entries']);
+    final manual = entries.where((e) => e['source'] == 'Manual').length;
+    final exceptions = entries.where((e) => e['source'] == 'Exception').length;
     if (!await _confirm(
-      'Finalise ${session['stage']} count?',
-      '${entries.length} bottles; ${entries.where((e) => e['source'] == 'Manual').length} manual readings; ${entries.where((e) => e['source'] == 'Exception').length} explained exceptions. Finalised readings are locked.',
+      'Finalise the ${StatusWords.stage(session['stage'] as String?).toLowerCase()}?',
+      '${entries.length} ${entries.length == 1 ? 'line' : 'lines'} counted'
+          '${manual > 0 ? ', $manual entered by hand' : ''}'
+          '${exceptions > 0 ? ', $exceptions explained' : ''}. '
+          'Finalised readings are locked.',
     )) {
-      return;
+      return false;
     }
-    if (mounted) {
-      await _run(() => _repo.command('sessions/${session['id']}/finalise'));
-    }
+    if (!mounted) return false;
+    return _run(() => _repo.command('sessions/${session['id']}/finalise'));
   }
 
   Future<void> _closing() async {
@@ -1118,90 +1139,68 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
 
   @override
   Widget build(BuildContext context) {
-    final session = _session;
-    final status = _data == null ? null : _shift['status'] as String;
+    final detail = _data == null ? null : ShiftDetail.fromJson(_data!);
+    final sessionMap = _session;
+    final session = sessionMap == null ? null : CountSession.fromJson(sessionMap);
+    final status = detail?.status;
     final station = session == null
         ? null
-        : _stations.where((d) => d['id'] == session['deviceId']).firstOrNull;
+        : _stations.where((d) => d['id'] == session.deviceId).firstOrNull;
     final bluetoothIdentifier = station?['bluetoothIdentifier'] as String?;
-    final candidate = session == null ? null : object(session['candidate']);
-    final candidateState = candidate?['state'] as String?;
+    final candidate = session?.candidate;
+    final idle = candidate?.isIdle ?? true;
 
     final menuItems = <PopupMenuEntry<String>>[];
-    if (_data != null) {
+    if (detail != null) {
       if (session != null &&
           bluetoothIdentifier == null &&
           ref.can('counts.override') &&
-          candidateState == 'Idle') {
-        menuItems.add(
-          const PopupMenuItem(
-            value: 'manual',
-            child: Text('Manual scale reading'),
-          ),
-        );
+          idle) {
+        menuItems.add(const PopupMenuItem(
+            value: 'manual', child: Text('Enter a reading by hand')));
       }
       if (status == 'Trading' && ref.can('stock.move')) {
-        menuItems.add(
-          const PopupMenuItem(
-            value: 'transfer',
-            child: Text('Transfer to another area'),
-          ),
-        );
+        menuItems.add(const PopupMenuItem(
+            value: 'transfer', child: Text('Transfer to another area')));
       }
       if (['Trading', 'Closing'].contains(status) && ref.can('stock.adjust')) {
-        menuItems.add(
-          const PopupMenuItem(
-            value: 'adjust',
-            child: Text('Record movement or sales'),
-          ),
-        );
+        menuItems.add(const PopupMenuItem(
+            value: 'adjust', child: Text('Record movement or sales')));
       }
       if (['Trading', 'Closing'].contains(status) && ref.can('sales.import')) {
-        menuItems.add(
-          const PopupMenuItem(
-            value: 'import',
-            child: Text('Import sales CSV'),
-          ),
-        );
+        menuItems.add(const PopupMenuItem(
+            value: 'import', child: Text('Import sales CSV')));
       }
-      if (kDebugMode &&
-          _data!['simulatorAvailable'] == true &&
-          session != null) {
-        menuItems.add(
-          const PopupMenuItem(
-            value: 'sim_place',
-            child: Text('Place simulated bottle'),
-          ),
-        );
-        if (candidate?['placementId'] != null) {
-          menuItems.add(
-            const PopupMenuItem(
-              value: 'sim_remove',
-              child: Text('Remove simulated bottle'),
-            ),
-          );
+      if (kDebugMode && _data!['simulatorAvailable'] == true && session != null) {
+        menuItems.add(const PopupMenuItem(
+            value: 'sim_place', child: Text('Place simulated bottle')));
+        if (candidate?.placementId != null) {
+          menuItems.add(const PopupMenuItem(
+              value: 'sim_remove', child: Text('Remove simulated bottle')));
         }
       }
-      if (ref.can('counts.approve') &&
-          !['Closed', 'Cancelled'].contains(status)) {
+      if (ref.can('counts.approve') && !(detail.isEnded)) {
         menuItems.add(
-          const PopupMenuItem(value: 'cancel', child: Text('Cancel shift')),
-        );
+            const PopupMenuItem(value: 'cancel', child: Text('Cancel shift')));
       }
     }
 
+    final title = session != null
+        ? StatusWords.stage(session.stage)
+        : (detail?.name ?? 'Count bottles');
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(_data == null ? 'Count bottles' : _shift['name'] as String),
+        leading: IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: Text(title),
         actions: [
           const HelpIconButton(
             title: 'Counting help',
             points: _countingHelpPoints,
-          ),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _busy ? null : () => _load(setup: true),
-            icon: const Icon(Icons.refresh),
           ),
           if (menuItems.isNotEmpty)
             PopupMenuButton<String>(
@@ -1210,7 +1209,7 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
               onSelected: (action) {
                 switch (action) {
                   case 'manual':
-                    if (session != null) _manual(session);
+                    if (sessionMap != null) _manual(sessionMap);
                   case 'transfer':
                     _transfer();
                   case 'adjust':
@@ -1220,20 +1219,19 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
                   case 'cancel':
                     _cancelShift();
                   case 'sim_place':
-                    if (session != null) _simulate(session);
+                    if (sessionMap != null) _simulate(sessionMap);
                   case 'sim_remove':
-                    if (session != null && candidate?['placementId'] != null) {
+                    if (session != null && candidate?.placementId != null) {
                       _run(
                         () => _repo.command(
-                          'sessions/${session['id']}/simulate',
+                          'sessions/${session.id}/simulate',
                           {
-                            'placementId': candidate!['placementId'],
+                            'placementId': candidate!.placementId,
                             'eventId': newStocktakeId(),
                             'tag': null,
                             'weightG': 0,
-                            'measuredAt': DateTime.now()
-                                .toUtc()
-                                .toIso8601String(),
+                            'measuredAt':
+                                DateTime.now().toUtc().toIso8601String(),
                             'removed': true,
                           },
                         ),
@@ -1245,563 +1243,215 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
             ),
         ],
       ),
-      body: _data == null
+      body: detail == null
           ? (_error == null
-                ? const Center(child: CircularProgressIndicator())
-                : ErrorView(
-                    message: _error!,
-                    onRetry: () => _load(setup: true),
-                  ))
-          : RefreshIndicator(
-              onRefresh: () => _load(setup: true),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (session == null)
-                    Text(
-                      _shift['status'] as String,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  if (_error != null) InlineErrorBanner(message: _error!),
-                  if (_busy) const LinearProgressIndicator(),
-                  if (_pendingAdjustment != null) ...[
-                    const NoticeBanner(
-                      message:
-                          'A movement did not finish saving. Tap below to retry safely without duplicating.',
-                    ),
-                    FilledButton(
-                      onPressed: _busy ? null : _retryAdjustment,
-                      child: const Text('Retry pending movement'),
-                    ),
-                  ],
-                  if (session != null) ..._countWidgets(session),
-                  if (_shift['status'] == 'Trading') ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Opening count complete. Record any movements during service, then start the closing count when service ends.',
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: _busy || !ref.can('counts.perform')
-                          ? null
-                          : _closing,
-                      child: const Text('Stop service & start closing count'),
-                    ),
-                    if (ref.can('stock.adjust') || ref.can('stock.move')) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          if (ref.can('stock.adjust'))
-                            OutlinedButton.icon(
-                              onPressed: _busy ? null : _adjust,
-                              icon: const Icon(Icons.swap_vert, size: 18),
-                              label: const Text('Record movement'),
-                            ),
-                          if (ref.can('stock.move'))
-                            OutlinedButton.icon(
-                              onPressed: _busy ? null : _transfer,
-                              icon: const Icon(Icons.compare_arrows, size: 18),
-                              label: const Text('Transfer stock'),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
-                  if (_data!['report'] != null) ...[
-                    const SizedBox(height: 8),
-                    const Text('Shift closed. Quantities are locked.'),
-                    const SizedBox(height: 8),
-                    ...objects(_data!['report']).map(
-                      (r) => Card(
-                        child: ListTile(
-                          title: Text(r['productName'] as String),
-                          subtitle: Text(
-                            'Physical: ${r['physicalMl']} ml · Sales: ${r['salesMl']} ml\nDocumented non-sale: ${r['nonSaleMl']} ml',
+              ? const Center(child: CircularProgressIndicator())
+              : ErrorView(
+                  message: _error!,
+                  onRetry: () => _load(setup: true),
+                ))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (session != null) _countHeader(detail, session),
+                if (_busy) const LinearProgressIndicator(minHeight: 2),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () => _load(setup: true),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                          PmSpace.s4, PmSpace.s2, PmSpace.s4, PmSpace.s6),
+                      children: [
+                        if (_error != null) InlineErrorBanner(message: _error!),
+                        if (_pendingAdjustment != null) ...[
+                          const PmBanner(
+                            tone: PmTone.attention,
+                            title: 'A movement did not finish saving',
+                            message:
+                                'Nothing was lost. Retry and it will not be recorded twice.',
                           ),
-                          trailing: Text('${r['varianceMl']} ml\nvariance'),
-                        ),
-                      ),
+                          OutlinedButton(
+                            onPressed: _busy ? null : _retryAdjustment,
+                            child: const Text('Retry pending movement'),
+                          ),
+                          const SizedBox(height: PmSpace.s3),
+                        ],
+                        if (session != null)
+                          ..._countList(session, sessionMap!)
+                        else if (detail.isTrading)
+                          ..._tradingInfo(detail)
+                        else if (detail.report != null)
+                          ..._report(detail.report!)
+                        else
+                          PmBanner(
+                            tone: StatusWords.shift(status).tone == PmTone.neutral
+                                ? PmTone.neutral
+                                : PmTone.info,
+                            title: StatusWords.shift(status).label,
+                          ),
+                        const SizedBox(height: PmSpace.s4),
+                        _history(detail),
+                      ],
                     ),
-                  ],
-                  const SizedBox(height: 12),
-                  ExpansionTile(
-                    title: const Text('Movements and sales'),
-                    children: objects(_data!['adjustments']).isEmpty
-                        ? [
-                            const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: Text('No movements recorded.'),
-                            ),
-                          ]
-                        : objects(_data!['adjustments'])
-                              .map(
-                                (a) => ListTile(
-                                  title: Text(
-                                    '${a['kind']} · ${a['quantityMl']} ml',
-                                  ),
-                                  subtitle: Text('${a['reason']}'),
-                                  trailing: const Icon(
-                                    Icons.chevron_right,
-                                    size: 18,
-                                  ),
-                                  onTap: () => showDetailsDialog(
-                                    context,
-                                    title: '${a['kind']} · ${a['quantityMl']} ml',
-                                    details: [
-                                      ('Reason', '${a['reason']}'),
-                                      ('Reference', '${a['reference']}'),
-                                    ],
-                                  ),
-                                ),
-                              )
-                              .toList(),
                   ),
-                  ExpansionTile(
-                    title: const Text('Audit history'),
-                    children: objects(_data!['audit']).isEmpty
-                        ? [
-                            const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: Text('No audit entries yet.'),
-                            ),
-                          ]
-                        : objects(_data!['audit'])
-                              .map(
-                                (a) => ListTile(
-                                  title: Text(a['action'] as String),
-                                  subtitle: Text('${a['detail']}'),
-                                  onTap: () => showDetailsDialog(
-                                    context,
-                                    title: a['action'] as String,
-                                    details: [
-                                      ('Time', '${a['at']}'),
-                                      ('Detail', '${a['detail']}'),
-                                    ],
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+      bottomNavigationBar: detail == null
+          ? null
+          : _dock(detail, session, sessionMap, bluetoothIdentifier),
     );
   }
 
-  List<Widget> _countWidgets(Map<String, dynamic> session) {
-    final entries = objects(session['entries']),
-        candidate = object(session['candidate']),
-        state = candidate['state'] as String;
-    final counted = entries.where((e) => e['quantityMl'] != null).length;
-    final allCounted = entries.every((e) => e['quantityMl'] != null);
-    final station = _stations
-        .where((d) => d['id'] == session['deviceId'])
-        .firstOrNull;
-    final bluetoothIdentifier = station?['bluetoothIdentifier'] as String?;
-    return [
-      const SizedBox(height: 8),
-      Text(
-        '${session['stage']} count · $counted / ${entries.length}',
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      const SizedBox(height: 8),
-      if (ref.can('counts.perform')) ...[
-        () {
-          final sealedRows = entries
-              .where(
-                (e) =>
-                    e['entryKind'] == 'SealedCount' && e['quantityMl'] != null,
-              )
-              .toList();
-          final totalSealedBottles = sealedRows.fold<int>(
-            0,
-            (sum, e) => sum + ((e['sealedQuantity'] as num?)?.toInt() ?? 0),
-          );
-          final totalSealedMl = sealedRows.fold<double>(
-            0,
-            (sum, e) => sum + ((e['quantityMl'] as num?)?.toDouble() ?? 0),
-          );
-          return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.inventory_2_outlined, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Sealed bottles (no scale needed)',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    totalSealedBottles == 0
-                        ? 'Count unopened back-bar or storeroom bottles anytime, even offline.'
-                        : '$totalSealedBottles sealed ${totalSealedBottles == 1 ? 'bottle' : 'bottles'} counted · ${totalSealedMl.toStringAsFixed(0)} ml',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _busy || state != 'Idle'
-                              ? null
-                              : () => _scanSealedBarcode(session),
-                          icon: const Icon(Icons.barcode_reader, size: 18),
-                          label: const Text('Scan barcode'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _busy || state != 'Idle'
-                              ? null
-                              : () => _recordSealed(session),
-                          icon: const Icon(Icons.add_box_outlined, size: 18),
-                          label: const Text('Count sealed'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        }(),
-        const SizedBox(height: 8),
-      ],
-      if (bluetoothIdentifier == null && !_qrTracking && ref.can('counts.override'))
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Open bottle manual weight',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _productManualWeight(session),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Manual open weight'),
-                ),
-              ],
+  Widget _countHeader(ShiftDetail detail, CountSession session) {
+    final entries = session.entries;
+    final counted = entries.where((e) => e.isCounted).length;
+    final check = entries.where((e) => e.needsCheck).length;
+    return Padding(
+      padding: const EdgeInsets.only(top: PmSpace.s1, bottom: PmSpace.s2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: PmSpace.s4),
+            child: PmProgressHeader(
+              done: counted,
+              total: entries.length,
+              label: [
+                'counted',
+                if (detail.areaName != null) detail.areaName!,
+                if (entries.any((e) => e.isOnPhone))
+                  '${entries.where((e) => e.isOnPhone).length} on phone',
+              ].join(' · '),
             ),
           ),
-        ),
-      if (bluetoothIdentifier == null && _qrTracking)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  switch (state) {
-                    'Idle' => 'Place bottle',
-                    'ReadyToAccept' => 'Stable reading ready',
-                    'AcceptedAwaitingRemoval' => 'Remove bottle',
-                    _ => 'Hold bottle still',
-                  },
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                if (candidate['productName'] != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    candidate['productName'] as String,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ],
-                if (candidate['quantityMl'] != null)
-                  Text(
-                    'Estimated remaining: ${(candidate['quantityMl'] as num).toStringAsFixed(1)} ml',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                if (candidate['weightG'] != null)
-                  Text(
-                    '${(candidate['weightG'] as num).toStringAsFixed(1)} g',
-                  ),
-                if (candidate['issue'] != null)
-                  InlineErrorBanner(message: candidate['issue'] as String),
-                if (ref.can('counts.perform') && state == 'ReadyToAccept') ...[
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _run(
-                            () => _repo.command(
-                              'sessions/${session['id']}/accept',
-                              {'placementId': candidate['placementId']},
-                            ),
-                          ),
-                    child: const Text('Accept & Next'),
-                  ),
-                ],
-                if (state == 'UnknownTag' && candidate['tag'] != null) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _registerCandidate(session, candidate),
-                    child: const Text('Receive this bottle'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      if (bluetoothIdentifier != null && ref.can('counts.perform'))
-        BluetoothCountPanel(
-          key: ValueKey('${session['id']}-$_qrTracking'),
-          session: session,
-          identifier: bluetoothIdentifier,
-          paused: _busy,
-          qrTracking: _qrTracking,
-          onRecordSealed: ([product]) => _recordSealed(session, product),
-          onRefresh: () async {
-            if (_data != null) {
-              final data = await ref
-                  .read(offlineCountSyncProvider)
-                  .overlay(_data!);
-              if (mounted) setState(() => _data = data);
-            }
-            unawaited(_load());
-          },
-        ),
-      const SizedBox(height: 8),
-      ...entries.map((e) {
-        final entryKind = (e['entryKind'] as String?) ?? 'WeighedBottle';
-        final sealedQty = (e['sealedQuantity'] as num?)?.toInt();
-        final unitSeq = (e['unitSequence'] as int?) ?? 1;
-        final isMeasured = e['quantityMl'] != null;
-        final hasPhoto = e['hasPhoto'] == true;
-        final isPendingSync =
-            e['source'] == 'SealedCountOffline' ||
-            e['source'] == 'MobileBluetoothOffline';
-        final expMl = (e['expectedQuantityMl'] as num?)?.toDouble();
-        final expSealed = (e['expectedSealedQuantity'] as num?)?.toInt();
-        final expOpen = (e['expectedOpenCount'] as num?)?.toInt();
-        final expParts = <String>[
-          if (expOpen != null && expOpen > 0) '$expOpen open',
-          if (expSealed != null && expSealed > 0) '$expSealed sealed',
-        ];
-        final expHint = expMl != null
-            ? 'Expected: ${expParts.isNotEmpty ? '${expParts.join(', ')} · ' : ''}${expMl.toStringAsFixed(0)} ml'
-            : null;
-        final subtitleText = entryKind == 'SealedCount' && isMeasured
-            ? '${sealedQty ?? 0} sealed · ${(e['quantityMl'] as num).toStringAsFixed(0)} ml'
-                  '${isPendingSync ? ' · Pending sync' : ''}'
-                  '${hasPhoto ? ' · Photo attached' : ''}'
-                  '${expHint != null ? '\n$expHint' : ''}'
-            : _qrTracking
-            ? '${!isMeasured ? (expHint ?? 'Not counted') : '${(e['quantityMl'] as num).toStringAsFixed(1)} ml'}${e['exceptionReason'] != null ? '\n${e['exceptionReason']}' : ''}'
-            : !isMeasured
-            ? '${expHint ?? 'Not counted yet'} — weigh, enter sealed, or mark finished'
-            : entryKind == 'ConfirmedEmpty'
-            ? 'Confirmed finished · 0 ml${expHint != null ? '\n$expHint' : ''}'
-            : 'Open bottle #$unitSeq · ${(e['quantityMl'] as num).toStringAsFixed(1)} ml${isPendingSync ? ' · Pending sync' : ''}${expHint != null ? '\n$expHint' : ''}';
-        final showQuickConfirm =
-            !isMeasured &&
-            expSealed != null &&
-            expSealed > 0 &&
-            ref.can('counts.perform') &&
-            state == 'Idle';
-        return Card(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListTile(
-                title: Text(e['productName'] as String),
-                subtitle: Text(subtitleText),
-                onTap: () {
-                  if (entryKind == 'SealedCount' &&
-                      ref.can('counts.perform') &&
-                      state == 'Idle') {
-                    _recordSealed(session, {'id': e['productId']});
-                    return;
-                  }
-                  showDetailsDialog(
-                    context,
-                    title: e['productName'] as String,
-                    details: [
-                      if (_qrTracking && entryKind != 'SealedCount')
-                        ('Bottle QR', '${e['tag']}'),
-                      ('Count type', entryKind),
-                      if (e['source'] != null && '${e['source']}'.isNotEmpty)
-                        ('Source', '${e['source']}'),
-                      if (hasPhoto) ('Shelf photo', 'Attached'),
-                      if (e['exceptionReason'] != null)
-                        ('Note', '${e['exceptionReason']}'),
-                    ],
-                  );
-                },
-                trailing: PopupMenuButton<String>(
-                  enabled:
-                      !_busy &&
-                      state == 'Idle' &&
-                      (_qrTracking
-                          ? (ref.can('counts.override') ||
-                                (entryKind == 'SealedCount' &&
-                                    ref.can('counts.perform')))
-                          : (ref.can('counts.perform') ||
-                                ref.can('counts.override'))),
-                  onSelected: (v) {
-                    if (v == 'manual') {
-                      if (_qrTracking) {
-                        _manual(session, e['tag'] as String);
-                      } else {
-                        _productManualWeight(session, e['productId'] as String);
-                      }
-                    } else if (v == 'exception') {
-                      _resolve(session, e);
-                    } else if (v == 'sealed') {
-                      _recordSealed(session, {'id': e['productId']});
-                    } else if (v == 'photo') {
-                      _viewEntryPhoto(e);
-                    } else if (v == 'empty') {
-                      _run(
-                        () => _repo.confirmProductEmpty(
-                          session['id'] as String,
-                          e['productId'] as String,
-                        ),
-                      );
-                    } else if (v == 'delete') {
-                      _run(
-                        () => _repo.deleteProductEntry(
-                          session['id'] as String,
-                          e['id'] as String,
-                        ),
-                      );
-                    }
-                  },
-                  itemBuilder: (_) => _qrTracking && entryKind != 'SealedCount'
-                      ? [
-                          if (ref.can('counts.perform'))
-                            const PopupMenuItem(
-                              value: 'sealed',
-                              child: Text('Set sealed count'),
-                            ),
-                          if (ref.can('counts.override'))
-                            const PopupMenuItem(
-                              value: 'manual',
-                              child: Text('Manual scale reading'),
-                            ),
-                          if (ref.can('counts.override'))
-                            const PopupMenuItem(
-                              value: 'exception',
-                              child: Text('Resolve exception'),
-                            ),
-                        ]
-                      : [
-                          if (ref.can('counts.perform'))
-                            PopupMenuItem(
-                              value: 'sealed',
-                              child: Text(
-                                entryKind == 'SealedCount' && isMeasured
-                                    ? 'Edit sealed count / photo'
-                                    : 'Set sealed count',
-                              ),
-                            ),
-                          if (hasPhoto)
-                            const PopupMenuItem(
-                              value: 'photo',
-                              child: Text('View shelf photo'),
-                            ),
-                          if (!_qrTracking &&
-                              ref.can('counts.perform') &&
-                              !isMeasured)
-                            const PopupMenuItem(
-                              value: 'empty',
-                              child: Text('Mark finished (0 ml)'),
-                            ),
-                          if (!_qrTracking && ref.can('counts.override'))
-                            const PopupMenuItem(
-                              value: 'manual',
-                              child: Text('Manual weight'),
-                            ),
-                          if (ref.can('counts.perform') && isMeasured)
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Remove count entry'),
-                            ),
-                        ],
-                ),
-              ),
-              if (showQuickConfirm || hasPhoto)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      if (showQuickConfirm)
-                        FilledButton.tonalIcon(
-                          onPressed: _busy
-                              ? null
-                              : () => _quickConfirmSealed(
-                                    session,
-                                    e,
-                                    expSealed,
-                                  ),
-                          icon: const Icon(Icons.check, size: 16),
-                          label: Text('Confirm $expSealed sealed'),
-                        ),
-                      if (showQuickConfirm)
-                        OutlinedButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _recordSealed(session, {
-                                    'id': e['productId'],
-                                  }),
-                          child: const Text('Adjust / add photo'),
-                        ),
-                      if (hasPhoto)
-                        OutlinedButton.icon(
-                          onPressed: _busy ? null : () => _viewEntryPhoto(e),
-                          icon: const Icon(Icons.photo_outlined, size: 16),
-                          label: const Text('View shelf photo'),
-                        ),
-                    ],
-                  ),
-                ),
+          const SizedBox(height: PmSpace.s2),
+          PmFilterBar<_CountFilter>(
+            value: _filter,
+            onChanged: (f) => setState(() => _filter = f),
+            options: [
+              PmFilterOption(_CountFilter.toCount, 'To count',
+                  count: entries.length - counted),
+              PmFilterOption(_CountFilter.counted, 'Counted', count: counted),
+              PmFilterOption(_CountFilter.check, 'Check',
+                  count: check, alert: true),
             ],
           ),
-        );
-      }),
-      const SizedBox(height: 12),
-      FilledButton(
-        onPressed:
-            !_busy &&
-                state == 'Idle' &&
-                allCounted &&
-                entries.isNotEmpty &&
-                ref.can('counts.approve')
-            ? () => _finalise(session)
-            : null,
-        child: const Text('Review & finalise count'),
+        ],
       ),
+    );
+  }
+
+  String? _imageFor(String productId) =>
+      _products.where((p) => p['id'] == productId).firstOrNull?['imageUrl']
+          as String?;
+
+  List<Widget> _countList(CountSession session, Map<String, dynamic> raw) {
+    final entries = session.entries;
+    final idle = session.candidate.isIdle;
+    final perform = ref.can('counts.perform');
+    final override = ref.can('counts.override');
+    final canAct = perform && idle && !_busy;
+    final shown = switch (_filter) {
+      _CountFilter.toCount => entries.where((e) => !e.isCounted).toList(),
+      _CountFilter.counted => entries.where((e) => e.isCounted).toList(),
+      _CountFilter.check => entries.where((e) => e.needsCheck).toList(),
+    };
+    final allCounted = session.allCounted;
+    final canApprove = ref.can('counts.approve');
+    final unsettledCandidate = !idle;
+    String? finaliseReason;
+    if (entries.isEmpty) {
+      finaliseReason = 'Nothing has been counted yet.';
+    } else if (!allCounted) {
+      final left = entries.length - session.countedCount;
+      finaliseReason = '$left ${left == 1 ? 'line' : 'lines'} still to count.';
+    } else if (unsettledCandidate) {
+      finaliseReason = 'Lift the bottle off the scale first.';
+    } else if (!canApprove) {
+      finaliseReason = 'Everything is counted. Ask a manager to finalise.';
+    }
+
+    return [
+      if (shown.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: PmSpace.s6),
+          child: Text(
+            switch (_filter) {
+              _CountFilter.toCount => entries.isEmpty
+                  ? 'Nothing to count in this area yet. Scan a bottle or count sealed stock to start.'
+                  : 'All counted.',
+              _CountFilter.counted => 'Nothing counted yet.',
+              _CountFilter.check => 'Nothing to check. Counted lines match what was expected.',
+            },
+            textAlign: TextAlign.center,
+            style: PmText.body.copyWith(color: context.pm.inkMuted),
+          ),
+        )
+      else
+        PmListGroup(children: [
+          for (final e in shown)
+            CountRow(
+              key: ValueKey('count-${e.id}'),
+              entry: e,
+              imageUrl: _imageFor(e.productId),
+              onConfirmSealed: canAct && (e.expectedSealed ?? 0) > 0
+                  ? () => _quickConfirmSealed(raw, e.raw, e.expectedSealed!)
+                  : null,
+              onDifferent: canAct && (e.expectedSealed ?? 0) > 0
+                  ? () => _recordSealed(raw, {'id': e.productId})
+                  : null,
+              onWeigh: canAct &&
+                      !_qrTracking &&
+                      (e.expectedOpen ?? 0) > 0 &&
+                      _hasBluetoothScale(session)
+                  ? () => _weighRequest.value = e.productId
+                  : null,
+              onNoneLeft: canAct &&
+                      !_qrTracking &&
+                      (e.expectedSealed ?? 0) == 0
+                  ? () => _run(() =>
+                      _repo.confirmProductEmpty(session.id, e.productId))
+                  : null,
+              onOpen: () => _entryActions(session, raw, e,
+                  perform: perform, override: override, idle: idle),
+            ),
+        ]),
+      const SizedBox(height: PmSpace.s4),
+      if (allCounted && entries.isNotEmpty)
+        const PmBanner(
+          tone: PmTone.success,
+          title: 'Everything is counted',
+          message: 'Review the differences, then finalise.',
+        ),
+      if (finaliseReason != null && allCounted)
+        Padding(
+          padding: const EdgeInsets.only(bottom: PmSpace.s2),
+          child: Text(finaliseReason,
+              textAlign: TextAlign.center,
+              style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+        ),
+      FilledButton(
+        onPressed: finaliseReason == null && !_busy
+            ? () => _openReview(session, raw)
+            : null,
+        child: const Text('Review and finalise'),
+      ),
+      if (finaliseReason != null && !allCounted)
+        Padding(
+          padding: const EdgeInsets.only(top: PmSpace.s2),
+          child: Text(finaliseReason,
+              textAlign: TextAlign.center,
+              style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+        ),
       if (entries.isEmpty &&
-          session['stage'] == 'Opening' &&
+          session.stage == 'Opening' &&
           ref.can('counts.approve')) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: PmSpace.s4),
         const NoticeBanner(
           message:
-              'Need to receive stock first or started this shift by mistake? Cancel this shift to unlock stock receiving.',
+              'Need to receive stock first, or started this shift by mistake? Cancel the shift to unlock receiving.',
         ),
-        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: _busy ? null : _cancelShift,
           icon: const Icon(Icons.cancel_outlined),
@@ -1809,5 +1459,446 @@ class _ShiftDetailState extends ConsumerState<ShiftDetailScreen>
         ),
       ],
     ];
+  }
+
+  bool _hasBluetoothScale(CountSession session) =>
+      _stations
+          .where((d) => d['id'] == session.deviceId)
+          .firstOrNull?['bluetoothIdentifier'] !=
+      null;
+
+  Future<void> _openReview(CountSession session, Map<String, dynamic> raw) async {
+    final result = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute(
+        builder: (_) => CountReviewScreen(
+          session: session,
+          areaName: ShiftDetail.fromJson(_data!).areaName,
+          canFinalise: ref.can('counts.approve'),
+          cannotFinaliseReason: 'Ask a manager to finalise this count.',
+          onFinalise: () => _finalise(raw),
+        ),
+      ),
+    );
+    if (!mounted || result is! String) return;
+    final entry = session.entries.where((e) => e.id == result).firstOrNull;
+    if (entry != null) {
+      await _entryActions(session, raw, entry,
+          perform: ref.can('counts.perform'),
+          override: ref.can('counts.override'),
+          idle: session.candidate.isIdle);
+    }
+  }
+
+  Future<void> _entryActions(
+    CountSession session,
+    Map<String, dynamic> raw,
+    CountEntry e, {
+    required bool perform,
+    required bool override,
+    required bool idle,
+  }) async {
+    final can = !_busy && idle;
+    final qrBottle = _qrTracking && e.kind != CountEntryKind.sealedCount;
+    final actions = <(String, IconData, String)>[
+      if (can && perform)
+        (
+          'sealed',
+          Icons.inventory_2_outlined,
+          e.kind == CountEntryKind.sealedCount && e.isCounted
+              ? 'Change sealed count or photo'
+              : 'Count sealed bottles'
+        ),
+      if (can && !qrBottle && !_qrTracking && perform && !e.isCounted)
+        ('empty', Icons.block, 'None left (0 ml)'),
+      if (can && override)
+        ('manual', Icons.edit_outlined, 'Enter a reading by hand'),
+      if (can && qrBottle && override)
+        ('exception', Icons.report_outlined, 'Missing or broken bottle'),
+      if (e.hasPhoto) ('photo', Icons.photo_outlined, 'View shelf photo'),
+      if (can && !qrBottle && perform && e.isCounted)
+        ('delete', Icons.delete_outline, 'Remove this count'),
+      ('details', Icons.info_outline, 'Details'),
+    ];
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  PmSpace.s5, 0, PmSpace.s5, PmSpace.s2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(e.productName, style: PmText.title),
+                  Text(e.result,
+                      style: PmText.bodySm
+                          .copyWith(color: sheet.pm.inkMuted)),
+                ],
+              ),
+            ),
+            for (final a in actions)
+              ListTile(
+                leading: Icon(a.$2),
+                title: Text(a.$3),
+                onTap: () => Navigator.pop(sheet, a.$1),
+              ),
+            const SizedBox(height: PmSpace.s2),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case 'sealed':
+        await _recordSealed(raw, {'id': e.productId});
+      case 'empty':
+        await _run(() => _repo.confirmProductEmpty(session.id, e.productId));
+      case 'manual':
+        if (_qrTracking) {
+          await _manual(raw, e.tag ?? '');
+        } else {
+          await _productManualWeight(raw, e.productId);
+        }
+      case 'exception':
+        await _resolve(raw, e.raw);
+      case 'photo':
+        await _viewEntryPhoto(e.raw);
+      case 'delete':
+        await _run(() => _repo.deleteProductEntry(session.id, e.id));
+      case 'details':
+        if (!mounted) return;
+        await showDetailsDialog(
+          context,
+          title: e.productName,
+          details: [
+            ('Counted', e.result),
+            if (e.expectation != null) ('Expected', e.expectation!),
+            if (e.differenceLabel != null) ('Difference', e.differenceLabel!),
+            if (_qrTracking && e.tag != null) ('Bottle QR', e.tag!),
+            if (e.source != null && e.source!.isNotEmpty)
+              ('Recorded by', StatusWords.sentence(e.source!)),
+            if (e.isOnPhone) ('Upload', 'Saved on this phone'),
+            if (e.note != null) ('Note', e.note!),
+          ],
+        );
+    }
+  }
+
+  List<Widget> _tradingInfo(ShiftDetail detail) => [
+        PmHero(
+          overline: 'In service',
+          title: detail.name,
+          subtitle: 'Opening count done',
+          footer: const Text(
+              'Record any movements during service. Start the closing count when service ends.'),
+        ),
+      ];
+
+  List<Widget> _report(List<ShiftReportRow> rows) {
+    final c = context.pm;
+    final differ = rows.where((r) => r.differs).toList()
+      ..sort((a, b) => b.varianceMl.abs().compareTo(a.varianceMl.abs()));
+    final match = rows.where((r) => !r.differs).toList();
+    final total = rows.fold<double>(0, (s, r) => s + r.varianceMl);
+    return [
+      PmHero(
+        overline: 'Shift closed',
+        stats: [
+          PmHeroStat('${rows.length}', 'products'),
+          PmHeroStat('${match.length}', 'match'),
+          PmHeroStat(PmFormat.signedMl(total), 'difference',
+              highlight: differ.isNotEmpty),
+        ],
+        footer: const Text('Quantities are locked.'),
+      ),
+      const SizedBox(height: PmSpace.s4),
+      if (differ.isNotEmpty) ...[
+        const PmSectionHeader('Differences'),
+        PmListGroup(children: [
+          for (final r in differ)
+            PmListRow(
+              title: r.productName,
+              subtitle:
+                  'Counted ${PmFormat.ml(r.physicalMl)} · sold ${PmFormat.ml(r.salesMl)}'
+                  '${r.nonSaleMl != 0 ? ' · other ${PmFormat.ml(r.nonSaleMl)}' : ''}',
+              trailing: PmStatusChip(
+                label: PmFormat.signedMl(r.varianceMl),
+                tone: r.varianceMl < 0 ? PmTone.danger : PmTone.attention,
+                icon: Icons.error_outline,
+              ),
+            ),
+        ]),
+        const SizedBox(height: PmSpace.s3),
+      ],
+      if (match.isNotEmpty)
+        PmListGroup(children: [
+          PmListRow(
+            title:
+                '${match.length} ${match.length == 1 ? 'product matches' : 'products match'}',
+            leading: Container(
+              width: 28,
+              height: 28,
+              decoration:
+                  BoxDecoration(color: c.success, shape: BoxShape.circle),
+              child: Icon(Icons.check, size: 18, color: c.onSuccess),
+            ),
+          ),
+        ]),
+    ];
+  }
+
+  Widget _history(ShiftDetail detail) {
+    final adjustments = detail.adjustments;
+    final audit = detail.audit;
+    return PmCard(
+      padding: EdgeInsets.zero,
+      child: Column(children: [
+        ExpansionTile(
+          title: const Text('Movements and sales'),
+          children: adjustments.isEmpty
+              ? [
+                  const Padding(
+                    padding: EdgeInsets.all(PmSpace.s3),
+                    child: Text('No movements recorded.'),
+                  ),
+                ]
+              : adjustments
+                  .map(
+                    (a) => ListTile(
+                      title: Text(
+                          '${StatusWords.sentence('${a['kind']}')} · ${PmFormat.ml((a['quantityMl'] as num?) ?? 0)}'),
+                      subtitle: Text('${a['reason']}'),
+                      trailing: const Icon(Icons.chevron_right, size: 18),
+                      onTap: () => showDetailsDialog(
+                        context,
+                        title:
+                            '${StatusWords.sentence('${a['kind']}')} · ${PmFormat.ml((a['quantityMl'] as num?) ?? 0)}',
+                        details: [
+                          ('Reason', '${a['reason']}'),
+                          ('Reference', '${a['reference']}'),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+        ),
+        const Divider(height: 1),
+        ExpansionTile(
+          title: const Text('Audit history'),
+          children: audit.isEmpty
+              ? [
+                  const Padding(
+                    padding: EdgeInsets.all(PmSpace.s3),
+                    child: Text('No audit entries yet.'),
+                  ),
+                ]
+              : audit
+                  .map(
+                    (a) => ListTile(
+                      title: Text('${a['action']}'),
+                      subtitle: Text('${a['detail']}'),
+                      onTap: () => showDetailsDialog(
+                        context,
+                        title: '${a['action']}',
+                        details: [
+                          ('Time', '${a['at']}'),
+                          ('Detail', '${a['detail']}'),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+        ),
+      ]),
+    );
+  }
+
+  /// The bottom of the screen: the one next action, pinned.
+  Widget? _dock(
+    ShiftDetail detail,
+    CountSession? session,
+    Map<String, dynamic>? sessionMap,
+    String? bluetoothIdentifier,
+  ) {
+    if (session != null && sessionMap != null) {
+      if (bluetoothIdentifier != null && ref.can('counts.perform')) {
+        return BluetoothCountPanel(
+          key: ValueKey('${session.id}-$_qrTracking'),
+          session: sessionMap,
+          identifier: bluetoothIdentifier,
+          paused: _busy,
+          qrTracking: _qrTracking,
+          productRequest: _weighRequest,
+          onRecordSealed: ([product]) => _recordSealed(sessionMap, product),
+          onRefresh: () async {
+            if (_data != null) {
+              final data =
+                  await ref.read(offlineCountSyncProvider).overlay(_data!);
+              if (mounted) setState(() => _data = data);
+            }
+            unawaited(_load());
+          },
+        );
+      }
+      if (bluetoothIdentifier == null && _qrTracking) {
+        return _stationDock(session, sessionMap);
+      }
+      if (ref.can('counts.perform')) {
+        final idle = session.candidate.isIdle;
+        return PmActionBar(children: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(PmSize.controlLg)),
+            onPressed:
+                _busy || !idle ? null : () => _scanSealedBarcode(sessionMap),
+            icon: const Icon(Icons.barcode_reader),
+            label: const Text('Scan sealed bottle'),
+          ),
+          const SizedBox(height: PmSpace.s2),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed:
+                    _busy || !idle ? null : () => _recordSealed(sessionMap),
+                child: const Text('Count sealed'),
+              ),
+            ),
+            if (!_qrTracking && ref.can('counts.override')) ...[
+              const SizedBox(width: PmSpace.s2),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _productManualWeight(sessionMap),
+                  child: const Text('Weight by hand'),
+                ),
+              ),
+            ],
+          ]),
+        ]);
+      }
+      return null;
+    }
+    if (detail.isTrading) {
+      final canMove = ref.can('stock.move');
+      final canAdjust = ref.can('stock.adjust');
+      return PmActionBar(children: [
+        FilledButton(
+          style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(PmSize.controlLg)),
+          onPressed: _busy || !ref.can('counts.perform') ? null : _closing,
+          child: const Text('Start closing count'),
+        ),
+        if (canAdjust || canMove) ...[
+          const SizedBox(height: PmSpace.s2),
+          Row(children: [
+            if (canAdjust)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _adjust,
+                  icon: const Icon(Icons.swap_vert, size: 18),
+                  label: const Text('Record movement'),
+                ),
+              ),
+            if (canAdjust && canMove) const SizedBox(width: PmSpace.s2),
+            if (canMove)
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _transfer,
+                  icon: const Icon(Icons.compare_arrows, size: 18),
+                  label: const Text('Transfer stock'),
+                ),
+              ),
+          ]),
+        ],
+      ]);
+    }
+    return null;
+  }
+
+  /// Coaster or station placements (QR tracking without a phone scale).
+  Widget _stationDock(CountSession session, Map<String, dynamic> sessionMap) {
+    final pm = context.pm;
+    final cand = session.candidate;
+    final perform = ref.can('counts.perform');
+    final (PmDockState state, String strip) = switch (cand.state) {
+      'Idle' => (PmDockState.clear, 'Ready'),
+      'ReadyToAccept' => (PmDockState.stable, 'Stable'),
+      'AcceptedAwaitingRemoval' => (PmDockState.saved, 'Saved'),
+      'UnknownTag' => (PmDockState.notClear, 'Unknown bottle'),
+      _ => (PmDockState.settling, 'Hold still'),
+    };
+    final ml = cand.quantityMl;
+    return PmScaleDock(
+      state: state,
+      stripLabel: strip,
+      stripTrailing:
+          cand.weightG == null ? null : PmFormat.grams(cand.weightG!),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (cand.state == 'Idle')
+            const PmDockStep('Place a bottle',
+                hint: 'Stand it on the coaster. The sticker is read for you.')
+          else if (cand.state == 'AcceptedAwaitingRemoval')
+            PmDockStep('Lift the bottle off',
+                hint: cand.productName == null
+                    ? null
+                    : '${cand.productName} is counted.')
+          else ...[
+            if (cand.productName != null)
+              Text(cand.productName!,
+                  style: PmText.subtitle.copyWith(color: pm.onInverse)),
+            if (ml != null)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(PmFormat.count(ml),
+                      style: PmText.metric2xl.copyWith(
+                          color: state == PmDockState.stable
+                              ? pm.onInverse
+                              : pm.onInverseMuted)),
+                  const SizedBox(width: PmSpace.s1),
+                  Text('ml',
+                      style:
+                          PmText.metricMd.copyWith(color: pm.onInverseMuted)),
+                ],
+              ),
+          ],
+          if (cand.issue != null) InlineErrorBanner(message: cand.issue!),
+          if (perform && cand.state == 'ReadyToAccept') ...[
+            const SizedBox(height: PmSpace.s3),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(PmSize.controlLg)),
+              onPressed: _busy
+                  ? null
+                  : () => _run(
+                        () => _repo.command(
+                          'sessions/${session.id}/accept',
+                          {'placementId': cand.placementId},
+                        ),
+                      ),
+              icon: const Icon(Icons.check),
+              label: const Text('Accept and next'),
+            ),
+          ],
+          if (cand.state == 'UnknownTag' && cand.tag != null) ...[
+            const SizedBox(height: PmSpace.s3),
+            OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _registerCandidate(sessionMap, cand.raw),
+              child: const Text('Receive this bottle'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }

@@ -32,9 +32,11 @@ void main() {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
         (call) async {
-          if (call.method == 'HapticFeedback.vibrate') {
+          // The stable buzz is a medium impact; a scan gives a light tap.
+          if (call.method == 'HapticFeedback.vibrate' &&
+              call.arguments == 'HapticFeedbackType.mediumImpact') {
             haptics++;
-            expect(find.text('Accept & Next'), findsNothing);
+            expect(find.text('Accept and next'), findsNothing);
           }
           return null;
         },
@@ -71,22 +73,22 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('Select g (grams)'), findsNothing);
-      await tester.tap(find.text('Scan bottle QR'));
+      await tester.tap(find.text('Scan QR sticker'));
       await tester.pumpAndSettle();
       scale.emit(822.7, DateTime.now().toUtc(), completed: true);
       await tester.pump();
       expect(haptics, 1);
-      expect(find.text('Accept & Next'), findsOneWidget);
-      expect(find.text('822.7 g'), findsOneWidget);
+      expect(find.text('Accept and next'), findsOneWidget);
+      expect(find.text('823 g'), findsOneWidget);
       expect(await sync.commands('session'), isEmpty);
-      await tester.tap(find.text('Accept & Next'));
+      await tester.tap(find.text('Accept and next'));
       await tester.pumpAndSettle();
       expect(
         (await sync.commands('session')).single['payload']['stabilityMethod'],
         'ScaleLocked',
       );
-      expect(find.text('Remove bottle'), findsOneWidget);
-      expect(find.text('Accept & Next'), findsNothing);
+      expect(find.text('Lift the bottle off'), findsOneWidget);
+      expect(find.text('Accept and next'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -141,7 +143,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Scan bottle QR'), findsOneWidget);
+      expect(find.text('Scan QR sticker'), findsOneWidget);
       expect(find.byTooltip('Scale help'), findsOneWidget);
       expect(find.text('Refresh checklist and calibration'), findsNothing);
       expect(find.text('Accepted reading needs review'), findsOneWidget);
@@ -150,7 +152,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Saved on phone'), findsNothing);
-      expect(find.text('Accept & Next'), findsNothing);
+      expect(find.text('Accept and next'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -205,10 +207,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Scan bottle barcode'), findsOneWidget);
-      expect(find.text('Pick product'), findsOneWidget);
-      expect(find.text('Sealed count'), findsOneWidget);
-      expect(find.text('Scan bottle QR'), findsNothing);
+      expect(find.text('Scan barcode'), findsOneWidget);
+      expect(find.text('Find product'), findsOneWidget);
+      expect(find.text('Count sealed'), findsOneWidget);
+      expect(find.text('Scan QR sticker'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );

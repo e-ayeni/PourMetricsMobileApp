@@ -248,7 +248,7 @@ void main() {
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'HapticFeedback.vibrate') {
-          expect(find.text('Accept & Next'), findsNothing);
+          expect(find.text('Accept and next'), findsNothing);
           haptics.add(call.arguments);
         }
         return null;
@@ -268,24 +268,24 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Accept & Next'), findsNothing);
+      expect(find.text('Accept and next'), findsNothing);
       expect(haptics, isEmpty);
       repo.stable = true;
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.text('Stable reading ready'), findsOneWidget);
+      expect(find.text('Stable'), findsOneWidget);
       expect(haptics, ['HapticFeedbackType.mediumImpact']);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(haptics, hasLength(1));
-      expect(find.text('Estimated remaining: 700.0 ml'), findsOneWidget);
-      await tester.tap(find.text('Accept & Next'));
+      expect(find.text('700'), findsOneWidget);
+      await tester.tap(find.text('Accept and next'));
       await tester.pumpAndSettle();
       expect(repo.commands, ['sessions/session-1/accept']);
-      expect(find.text('Remove bottle'), findsOneWidget);
-      expect(find.text('Accept & Next'), findsNothing);
+      expect(find.text('Lift the bottle off'), findsOneWidget);
+      expect(find.text('Accept and next'), findsNothing);
       final finalise = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Review & finalise count'),
+        find.widgetWithText(FilledButton, 'Review and finalise'),
       );
       expect(finalise.onPressed, isNull);
       await tester.pumpWidget(const SizedBox());
