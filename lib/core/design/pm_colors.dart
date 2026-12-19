@@ -91,7 +91,7 @@ class PmColors extends ThemeExtension<PmColors> {
     onAction: Color(0xFF15120E),
     actionStrong: Color(0xFF8A5200),
     actionTint: Color(0xFFFFF1D6),
-    success: Color(0xFF157F3C),
+    success: Color(0xFF146C35),
     onSuccess: Color(0xFFFFFFFF),
     successTint: Color(0xFFE4F4E9),
     danger: Color(0xFFB42318),
@@ -245,6 +245,5 @@ class PmToneColors {
 
 extension PmThemeContext on BuildContext {
   /// The current theme's PourMetrics colours.
-  PmColors get pm =>
-      Theme.of(this).extension<PmColors>() ?? PmColors.light;
+  PmColors get pm => Theme.of(this).extension<PmColors>() ?? PmColors.light;
 }

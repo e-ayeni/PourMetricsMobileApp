@@ -38,8 +38,8 @@ class PmProductImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pm;
-    final fallback = Icon(Icons.liquor_outlined,
-        size: size * 0.5, color: c.inkMuted);
+    final fallback =
+        Icon(Icons.liquor_outlined, size: size * 0.5, color: c.inkMuted);
     final uri = _uri;
     return Container(
       width: size,

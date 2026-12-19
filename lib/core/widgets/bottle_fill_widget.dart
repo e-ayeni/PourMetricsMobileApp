@@ -28,7 +28,8 @@ class BottleFillWidget extends StatelessWidget {
     final c = context.pm;
     final fill = fillPercent.clamp(0.0, 1.0);
     return Semantics(
-      label: isRetired ? 'Retired bottle' : '${(fill * 100).round()} percent full',
+      label:
+          isRetired ? 'Retired bottle' : '${(fill * 100).round()} percent full',
       child: SizedBox(
         width: width,
         height: height,
@@ -84,8 +85,8 @@ class _BottlePainter extends CustomPainter {
       ..cubicTo(p(28, 26).dx, p(28, 26).dy, p(38, 28).dx, p(38, 28).dy,
           p(38, 38).dx, p(38, 38).dy)
       ..lineTo(p(38, 102).dx, p(38, 102).dy)
-      ..quadraticBezierTo(p(38, 110).dx, p(38, 110).dy, p(30, 110).dx,
-          p(30, 110).dy)
+      ..quadraticBezierTo(
+          p(38, 110).dx, p(38, 110).dy, p(30, 110).dx, p(30, 110).dy)
       ..lineTo(p(14, 110).dx, p(14, 110).dy)
       ..quadraticBezierTo(
           p(6, 110).dx, p(6, 110).dy, p(6, 102).dx, p(6, 102).dy)
@@ -104,8 +105,8 @@ class _BottlePainter extends CustomPainter {
       final top = (30 + 74 * (1 - fill)) * sy;
       canvas.save();
       canvas.clipPath(shape);
-      canvas.drawRect(
-          Rect.fromLTRB(0, top, size.width, size.height), Paint()..color = liquid);
+      canvas.drawRect(Rect.fromLTRB(0, top, size.width, size.height),
+          Paint()..color = liquid);
       canvas.restore();
     }
     final stroke = Paint()

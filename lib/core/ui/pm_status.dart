@@ -27,7 +27,8 @@ class PmStatusChip extends StatelessWidget {
         height: 28,
         padding: EdgeInsets.only(
             left: icon == null ? PmSpace.s3 : PmSpace.s2, right: PmSpace.s3),
-        decoration: BoxDecoration(color: t.tint, borderRadius: PmRadius.fullAll),
+        decoration:
+            BoxDecoration(color: t.tint, borderRadius: PmRadius.fullAll),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

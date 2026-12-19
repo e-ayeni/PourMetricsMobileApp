@@ -141,8 +141,8 @@ class PmRowValue extends StatelessWidget {
   const PmRowValue(this.value, {super.key});
   final String value;
   @override
-  Widget build(BuildContext context) => Text(value,
-      style: PmText.metricSm.copyWith(color: context.pm.ink));
+  Widget build(BuildContext context) =>
+      Text(value, style: PmText.metricSm.copyWith(color: context.pm.ink));
 }
 
 /// Uppercase group label above a list, with an optional text action.

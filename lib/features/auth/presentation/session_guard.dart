@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/design/pm_colors.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../domain/session_policy.dart';
@@ -76,7 +77,7 @@ class _SessionGuardState extends ConsumerState<SessionGuard>
           children: [
             widget.child,
             if (signedIn && policy.warning) ...[
-              const ModalBarrier(dismissible: false, color: Colors.black54),
+              ModalBarrier(dismissible: false, color: context.pm.scrim),
               Center(
                 child: Semantics(
                   liveRegion: true,

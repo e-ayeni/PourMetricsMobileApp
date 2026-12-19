@@ -99,11 +99,13 @@ class AppTheme {
             states.contains(WidgetState.selected)
                 ? IconThemeData(color: c.onAction)
                 : IconThemeData(color: c.inkMuted)),
-        labelTextStyle: WidgetStateProperty.resolveWith((states) =>
-            PmText.caption.copyWith(
-              fontWeight: FontWeight.w600,
-              color: states.contains(WidgetState.selected) ? c.ink : c.inkMuted,
-            )),
+        labelTextStyle:
+            WidgetStateProperty.resolveWith((states) => PmText.caption.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: states.contains(WidgetState.selected)
+                      ? c.ink
+                      : c.inkMuted,
+                )),
       ),
       cardTheme: CardThemeData(
         color: c.surface,
@@ -257,15 +259,15 @@ class AppTheme {
         side: BorderSide(color: c.borderStrong, width: 2),
       ),
       radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? c.ink : c.borderStrong),
+        fillColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? c.ink : c.borderStrong),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          backgroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? c.ink : c.surface),
-          foregroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? c.bg : c.ink),
+          backgroundColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.selected) ? c.ink : c.surface),
+          foregroundColor: WidgetStateProperty.resolveWith(
+              (s) => s.contains(WidgetState.selected) ? c.bg : c.ink),
           side: WidgetStatePropertyAll(BorderSide(color: c.borderStrong)),
           textStyle: WidgetStatePropertyAll(PmText.label),
         ),

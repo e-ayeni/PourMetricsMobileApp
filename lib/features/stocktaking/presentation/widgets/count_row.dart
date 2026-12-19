@@ -39,9 +39,10 @@ class CountRow extends StatelessWidget {
     final c = context.pm;
     final counted = entry.isCounted;
     final diff = entry.differenceLabel;
-    final title = entry.tag != null && entry.kind == CountEntryKind.weighedBottle
-        ? entry.productName
-        : entry.productName;
+    final title =
+        entry.tag != null && entry.kind == CountEntryKind.weighedBottle
+            ? entry.productName
+            : entry.productName;
     final subtitle = counted
         ? entry.result
         : [
@@ -50,13 +51,17 @@ class CountRow extends StatelessWidget {
             if (onWeigh != null && (entry.expectedOpen ?? 0) > 0) 'weigh it',
           ].join(' · ');
     final actions = <Widget>[
-      if (!counted && onConfirmSealed != null && (entry.expectedSealed ?? 0) > 0)
+      if (!counted &&
+          onConfirmSealed != null &&
+          (entry.expectedSealed ?? 0) > 0)
         _small(context, Icons.check, '${entry.expectedSealed} sealed',
             onConfirmSealed),
       if (!counted && onDifferent != null && (entry.expectedSealed ?? 0) > 0)
         _small(context, null, 'Different', onDifferent),
-      if (!counted && onWeigh != null) _small(context, Icons.scale_outlined, 'Weigh', onWeigh),
-      if (!counted && onNoneLeft != null) _small(context, null, 'None left', onNoneLeft),
+      if (!counted && onWeigh != null)
+        _small(context, Icons.scale_outlined, 'Weigh', onWeigh),
+      if (!counted && onNoneLeft != null)
+        _small(context, null, 'None left', onNoneLeft),
     ];
     return Material(
       color: counted ? c.successTint : c.surface,
@@ -79,7 +84,8 @@ class CountRow extends StatelessWidget {
                     child: Icon(Icons.check, size: 18, color: c.onSuccess),
                   )
                 else if (imageUrl != null) ...[
-                  PmProductImage(url: imageUrl, name: entry.productName, size: 40),
+                  PmProductImage(
+                      url: imageUrl, name: entry.productName, size: 40),
                   const SizedBox(width: PmSpace.s3),
                 ],
                 Expanded(
@@ -119,8 +125,8 @@ class CountRow extends StatelessWidget {
               ]),
               if (actions.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(
-                      top: PmSpace.s2, right: PmSpace.s2),
+                  padding:
+                      const EdgeInsets.only(top: PmSpace.s2, right: PmSpace.s2),
                   child: Row(children: [
                     for (var i = 0; i < actions.length; i++) ...[
                       if (i > 0) const SizedBox(width: PmSpace.s2),

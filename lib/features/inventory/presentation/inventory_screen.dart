@@ -153,8 +153,7 @@ class _BottlesTab extends ConsumerWidget {
   final bool canReceive;
   final ValueChanged<_BottleFilter> onFilterChanged;
 
-  static bool _matches(_BottleFilter f, Map<String, dynamic> b) =>
-      switch (f) {
+  static bool _matches(_BottleFilter f, Map<String, dynamic> b) => switch (f) {
         _BottleFilter.all => true,
         _BottleFilter.low =>
           b['isRetired'] != true && BottleLevelRule.isLowBottle(b),
@@ -176,7 +175,8 @@ class _BottlesTab extends ConsumerWidget {
       data: (raw) {
         final bottles = raw.cast<Map<String, dynamic>>();
         final filtered = bottles.where((b) => _matches(filter, b)).toList();
-        int count(_BottleFilter f) => bottles.where((b) => _matches(f, b)).length;
+        int count(_BottleFilter f) =>
+            bottles.where((b) => _matches(f, b)).length;
         return Column(
           children: [
             const SizedBox(height: PmSpace.s2),
@@ -326,8 +326,8 @@ class _BottleRow extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Padding(
-                padding: EdgeInsets.fromLTRB(
-                    PmSpace.s5, 0, PmSpace.s5, PmSpace.s2),
+                padding:
+                    EdgeInsets.fromLTRB(PmSpace.s5, 0, PmSpace.s5, PmSpace.s2),
                 child: Text('Move bottle', style: TextStyle(fontSize: 18)),
               ),
               if (location == 'Stockroom')
@@ -399,7 +399,8 @@ class _ProductsBody extends ConsumerWidget {
     return async.when(
       loading: () => Center(child: PourLoadingIndicator()),
       error: (e, _) => ErrorView(
-        message: 'Could not load products. Check your connection and try again.',
+        message:
+            'Could not load products. Check your connection and try again.',
         onRetry: () {
           ref.invalidate(stockOnHandProvider);
           ref.read(productsListProvider.notifier).refresh();
@@ -414,7 +415,8 @@ class _ProductsBody extends ConsumerWidget {
               _ProductFilter.needsSetup => !_isReady(p),
             };
         final filtered = products.where((p) => matches(filter, p)).toList();
-        int count(_ProductFilter f) => products.where((p) => matches(f, p)).length;
+        int count(_ProductFilter f) =>
+            products.where((p) => matches(f, p)).length;
         return RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(stockOnHandProvider);
@@ -428,8 +430,7 @@ class _ProductsBody extends ConsumerWidget {
                   height: PmSize.touch,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: PmSpace.s4),
+                    padding: const EdgeInsets.symmetric(horizontal: PmSpace.s4),
                     itemCount: tools.length,
                     separatorBuilder: (_, __) =>
                         const SizedBox(width: PmSpace.s2),

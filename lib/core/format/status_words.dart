@@ -5,9 +5,15 @@ import '../design/pm_colors.dart';
 abstract final class StatusWords {
   static ({String label, PmTone tone}) shift(String? status) =>
       switch (status) {
-        'Opening' || 'OpeningCount' => (label: 'Opening count', tone: PmTone.attention),
+        'Opening' || 'OpeningCount' => (
+            label: 'Opening count',
+            tone: PmTone.attention
+          ),
         'Trading' => (label: 'In service', tone: PmTone.info),
-        'Closing' || 'ClosingCount' => (label: 'Closing count', tone: PmTone.attention),
+        'Closing' || 'ClosingCount' => (
+            label: 'Closing count',
+            tone: PmTone.attention
+          ),
         'Closed' => (label: 'Closed', tone: PmTone.success),
         'Cancelled' => (label: 'Cancelled', tone: PmTone.neutral),
         null || '' => (label: 'Not started', tone: PmTone.neutral),

@@ -109,7 +109,9 @@ class CountEntry {
   /// "−85 ml", "−1 bottle", or null when it matches.
   String? get differenceLabel {
     final sealed = sealedDifference;
-    if (sealed != null) return sealed == 0 ? null : PmFormat.signedBottles(sealed);
+    if (sealed != null) {
+      return sealed == 0 ? null : PmFormat.signedBottles(sealed);
+    }
     final d = differenceMl;
     if (d == null || d.abs() <= toleranceMl) return null;
     return PmFormat.signedMl(d);
@@ -150,7 +152,8 @@ class CountCandidate {
 
 class CountSession {
   CountSession(this.raw);
-  factory CountSession.fromJson(Map<String, dynamic> json) => CountSession(json);
+  factory CountSession.fromJson(Map<String, dynamic> json) =>
+      CountSession(json);
 
   final Map<String, dynamic> raw;
 

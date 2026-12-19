@@ -41,8 +41,8 @@ class _CountReviewScreenState extends State<CountReviewScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Review ${stage.toLowerCase()}')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-            PmSpace.s4, 0, PmSpace.s4, PmSpace.s6),
+        padding:
+            const EdgeInsets.fromLTRB(PmSpace.s4, 0, PmSpace.s4, PmSpace.s6),
         children: [
           PmHero(
             overline: widget.areaName,
@@ -84,7 +84,8 @@ class _CountReviewScreenState extends State<CountReviewScreen> {
           if (match.isNotEmpty)
             PmListGroup(children: [
               PmListRow(
-                title: '${match.length} ${match.length == 1 ? 'product matches' : 'products match'}',
+                title:
+                    '${match.length} ${match.length == 1 ? 'product matches' : 'products match'}',
                 leading: Container(
                   width: 28,
                   height: 28,

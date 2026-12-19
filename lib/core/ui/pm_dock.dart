@@ -22,9 +22,13 @@ class PmOnInverse extends StatelessWidget {
             shape: WidgetStatePropertyAll(mdShape),
             side: const WidgetStatePropertyAll(BorderSide.none),
             backgroundColor: WidgetStateProperty.resolveWith((s) =>
-                s.contains(WidgetState.disabled) ? Colors.transparent : c.action),
+                s.contains(WidgetState.disabled)
+                    ? Colors.transparent
+                    : c.action),
             foregroundColor: WidgetStateProperty.resolveWith((s) =>
-                s.contains(WidgetState.disabled) ? c.onInverseMuted : c.onAction),
+                s.contains(WidgetState.disabled)
+                    ? c.onInverseMuted
+                    : c.onAction),
           ),
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
@@ -239,7 +243,11 @@ class PmScaleDock extends StatelessWidget {
     final c = context.pm;
     final (Color bg, Color fg, Color fgMuted) = switch (state) {
       PmDockState.settling => (c.info, c.onInfo, c.onInfo),
-      PmDockState.stable || PmDockState.saved => (c.success, c.onSuccess, c.onSuccess),
+      PmDockState.stable || PmDockState.saved => (
+          c.success,
+          c.onSuccess,
+          c.onSuccess
+        ),
       PmDockState.lost => (c.danger, c.onDanger, c.onDanger),
       PmDockState.notClear => (c.action, c.onAction, c.onAction),
       _ => (c.surfaceInverse, c.onInverse, c.onInverseMuted),
@@ -353,8 +361,7 @@ class PmActionBar extends StatelessWidget {
                     padding: const EdgeInsets.only(top: PmSpace.s2),
                     child: Text(note!,
                         textAlign: TextAlign.center,
-                        style:
-                            PmText.bodySm.copyWith(color: c.onInverseMuted)),
+                        style: PmText.bodySm.copyWith(color: c.onInverseMuted)),
                   ),
               ],
             ),

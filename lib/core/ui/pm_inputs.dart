@@ -9,7 +9,8 @@ import '../format/pm_format.dart';
 
 /// One option in a [PmFilterBar].
 class PmFilterOption<T> {
-  const PmFilterOption(this.value, this.label, {this.count, this.alert = false});
+  const PmFilterOption(this.value, this.label,
+      {this.count, this.alert = false});
   final T value;
   final String label;
   final int? count;
@@ -61,8 +62,7 @@ class PmFilterBar<T> extends StatelessWidget {
                   onTap: () => onChanged(o.value),
                   child: Container(
                     height: 36,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: PmSpace.s3),
+                    padding: const EdgeInsets.symmetric(horizontal: PmSpace.s3),
                     alignment: Alignment.center,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Text(o.label, style: PmText.label.copyWith(color: fg)),
@@ -127,8 +127,8 @@ class _PmStepperState extends State<PmStepper> {
 
   void _startRepeat(int delta) {
     _repeat?.cancel();
-    _repeat = Timer.periodic(
-        const Duration(milliseconds: 120), (_) => _step(delta));
+    _repeat =
+        Timer.periodic(const Duration(milliseconds: 120), (_) => _step(delta));
   }
 
   void _stopRepeat() {
@@ -159,7 +159,8 @@ class _PmStepperState extends State<PmStepper> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel')),
           FilledButton(
               onPressed: () =>
                   Navigator.pop(dialog, int.tryParse(controller.text)),
@@ -179,27 +180,26 @@ class _PmStepperState extends State<PmStepper> {
       message: label,
       excludeFromSemantics: true,
       child: Semantics(
-      button: true,
-      label: label,
-      enabled: enabled,
-      child: GestureDetector(
-        onLongPressStart: enabled ? (_) => _startRepeat(delta) : null,
-        onLongPressEnd: (_) => _stopRepeat(),
-        child: Material(
-          color: c.surface,
-          shape: CircleBorder(side: BorderSide(color: c.borderStrong)),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: enabled ? () => _step(delta) : null,
-            child: SizedBox(
-              width: 64,
-              height: 64,
-              child: Icon(icon,
-                  size: 28, color: enabled ? c.ink : c.border),
+        button: true,
+        label: label,
+        enabled: enabled,
+        child: GestureDetector(
+          onLongPressStart: enabled ? (_) => _startRepeat(delta) : null,
+          onLongPressEnd: (_) => _stopRepeat(),
+          child: Material(
+            color: c.surface,
+            shape: CircleBorder(side: BorderSide(color: c.borderStrong)),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: enabled ? () => _step(delta) : null,
+              child: SizedBox(
+                width: 64,
+                height: 64,
+                child: Icon(icon, size: 28, color: enabled ? c.ink : c.border),
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }

@@ -52,55 +52,73 @@
 ```
 lib/
 ├── core/
-│   ├── constants/       api_constants, app_colors, app_text_styles
-│   ├── db/              AppDatabase (SQLite — cache + offline queue)
-│   ├── models/          UserProfile, shared domain types
-│   ├── network/         MockInterceptor (dev only), DioProvider
-│   ├── notifications/   NotificationService (FCM + local channels)
-│   ├── providers/       dioProvider, authHeaderInterceptor
-│   ├── router/          app_router (GoRouter + auth redirect guard)
-│   ├── services/        CacheStore, OfflineQueue, MutationHelper,
-│   │                    QueueStatusNotifier
-│   ├── theme/           AppTheme (Material 3, amber seed, dark)
-│   └── widgets/         ErrorView, MainShell (bottom nav)
+│   ├── design/          Design tokens: PmColors (light + dark ThemeExtension),
+│   │                    PmText type scale, PmSpace / PmRadius / PmSize / PmMotion
+│   ├── ui/              Component library (import ui.dart): status chip, banner,
+│   │                    snack, card, list group/row, metric tile, empty state,
+│   │                    filter bar, stepper, hero, scale dock, action bar,
+│   │                    progress header, product image, haptics
+│   ├── format/          PmFormat (whole-number ml/g, signed differences),
+│   │                    StatusWords (API values -> staff wording)
+│   ├── domain/          BottleLevelRule (the one "low bottle" rule)
+│   ├── theme/           AppTheme.light / AppTheme.dark, built from the tokens
+│   ├── providers/       dioProvider, themeModeProvider (Follow phone/Light/Dark)
+│   ├── network/ db/ services/ storage/ notifications/ router/ widgets/
+│
+├── dev/gallery.dart     Design gallery on demo data (dev only, see below)
+├── main_gallery.dart    Gallery entry point: flutter run -t lib/main_gallery.dart
 │
 └── features/
-    ├── auth/            LoginScreen, AuthNotifier (JWT + refresh)
-    ├── dashboard/       DashboardScreen (stats, hourly shots chart,
-    │                    top products — admin only)
-    ├── pours/           PoursScreen (date preset/custom filter,
-    │                    oversize/after-hours flags, pagination)
-    ├── inventory/       Bottles + Products (SWR cache + offline queue)
-    ├── devices/         DevicesScreen, DeviceSetupScreen
-    ├── alerts/          AlertsScreen, AlertConfigScreen
-    ├── users/           UsersScreen (invite, role change, deactivate)
-    └── profile/         ProfileScreen (admin tools section)
+    ├── auth/            Login, session guard, permissions
+    ├── stocktaking/     Shifts home, count screen, review, sealed count sheet
+    │   ├── data/        StocktakeRepository, OfflineCountSync
+    │   ├── domain/      CountEntry, CountSession, ShiftDetail (typed models)
+    │   └── presentation/ + widgets/count_row.dart
+    ├── scales/          Bluetooth scale controller and the scale dock
+    ├── inventory/       Stock (products, bottles), product and bottle detail
+    ├── receiving/       Receive stock, deliveries, QR labels, RFID tags
+    ├── catalogue/       Liquor catalogue
+    ├── devices/         Devices, coaster claim and setup
+    ├── dashboard/ pours/ alerts/   Live monitoring (continuous plan)
+    └── users/ profile/
 ```
+
+### Design system
+
+The full system (tokens, components, screens and rules) lives in the
+"PourMetrics design system" artifact. In code:
+
+- **Colours come from the theme**, never constants: `context.pm.ink`,
+  `context.pm.action`. Amber means "for you to do", green done, red stop,
+  blue wait. `test/design_tokens_guard_test.dart` fails on hard-coded colours
+  or fonts in `lib/features`; `test/design_system_test.dart` checks contrast
+  for every text/ground pair in both themes.
+- **Type comes from `PmText`**: DM Sans for the interface, Space Grotesk
+  (tabular figures) for numbers, Cormorant Garamond for brand moments.
+- **Numbers go through `PmFormat`**: whole millilitres and grams.
+- **One primary action per screen**, on the dark dock (`PmHero`,
+  `PmScaleDock`, `PmActionBar`) where the thumb reaches.
+- **Dark mode** follows the phone; Profile has Follow phone / Light / Dark.
+- **The gallery** (`flutter run -t lib/main_gallery.dart`, optionally with
+  `--dart-define=GALLERY_START=count|count-stable|shifts|components` and
+  `--dart-define=GALLERY_DARK=true`) shows the components and the stocktake
+  screens on demo data with a demo scale, no sign-in or network.
 
 ### Navigation
 
-`go_router` with a `ShellRoute` for the 5 bottom-nav tabs:
+`go_router` with a `ShellRoute` for the bottom-nav tabs. Tabs appear only
+when the user's permissions and plan allow them:
 
-| Tab | Route | Visible to |
+| Tab | Route | Shown when |
 |---|---|---|
-| Dashboard | `/dashboard` | All roles |
-| Pours | `/pours` | All roles |
-| Alerts | `/alerts` | All roles |
-| Inventory | `/inventory` | All roles |
-| Profile | `/profile` | All roles |
+| Shifts | `/shifts` | Any counting permission |
+| Live | `/dashboard` | Continuous plan and `live.view` |
+| Stock | `/inventory` | Always |
+| Devices | `/devices` | Always |
+| Profile | `/profile` | Always |
 
-Full-screen routes (outside shell, no bottom nav):
-
-| Route | Screen |
-|---|---|
-| `/devices` | Smart Coasters list |
-| `/devices/setup` | Coaster provisioning guide |
-| `/alerts/config` | Alert config (thresholds, after-hours) |
-| `/users` | Team management |
-| `/inventory/bottle/:id` | Bottle detail |
-| `/inventory/product/:id` | Product detail |
-| `/inventory/register-bottle` | Register new bottle |
-| `/inventory/add-product` | Add new product |
+A count (`/shifts/:id`) and other tasks open outside the shell, so the bottom
+of the screen belongs to the scale dock or action bar, not the tab bar.
 
 ### Authentication
 
@@ -136,7 +154,7 @@ update cache                  enqueue to SQLite
                               retries ≤ 3 · 4xx = permanent drop
 ```
 
-Pending count shown as a badge on the Inventory screen app bar.
+Readings saved on the phone show as an "On phone" chip on the count row and a count in the progress line.
 
 ---
 

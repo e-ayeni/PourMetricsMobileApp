@@ -19,21 +19,24 @@ const _venue = 'venue-1';
 
 /// Gallery home: every screen opens in its own ProviderScope with demo data.
 class GalleryHome extends StatelessWidget {
-  const GalleryHome({super.key, required this.dark, required this.onToggleDark});
+  const GalleryHome(
+      {super.key, required this.dark, required this.onToggleDark});
   final bool dark;
   final VoidCallback onToggleDark;
 
   @override
   Widget build(BuildContext context) {
     void open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => ProviderScope(overrides: demoOverrides(), child: screen)));
+        builder: (_) =>
+            ProviderScope(overrides: demoOverrides(), child: screen)));
     return Scaffold(
       appBar: AppBar(
         title: const Text('PourMetrics gallery'),
         actions: [
           IconButton(
             tooltip: dark ? 'Light theme' : 'Dark theme',
-            icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            icon: Icon(
+                dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
             onPressed: onToggleDark,
           ),
         ],
@@ -56,8 +59,8 @@ class GalleryHome extends StatelessWidget {
             PmListRow(
               title: 'Opening count',
               subtitle: 'Bluetooth scale, barcode mode',
-              onTap: () =>
-                  open(const _DemoScaleHost(child: ShiftDetailScreen(shiftId: 'shift-1'))),
+              onTap: () => open(const _DemoScaleHost(
+                  child: ShiftDetailScreen(shiftId: 'shift-1'))),
             ),
           ]),
         ],
@@ -94,8 +97,8 @@ List<Override> demoOverrides({DemoScale? scale}) {
     stocktakeRepositoryProvider.overrideWithValue(DemoRepository()),
     offlineCountSyncProvider.overrideWith((ref) => DemoSync()),
     lefuScaleProvider.overrideWith((ref) => scale!),
-    barcodeCountScannerProvider
-        .overrideWithValue((_) async => {'value': '5011007003005', 'method': 'BarcodeScan'}),
+    barcodeCountScannerProvider.overrideWithValue(
+        (_) async => {'value': '5011007003005', 'method': 'BarcodeScan'}),
     monitoringAccessProvider.overrideWith((_) async => const MonitoringAccess(
           plan: 'Shift',
           venueId: _venue,
@@ -246,7 +249,9 @@ final _products = [
   _p('p-kraken', 'Kraken Black Spiced Rum 70cl', '0811538010405', 700, 450),
 ];
 
-Map<String, dynamic> _p(String id, String name, String barcode, double ml, double tare) => {
+Map<String, dynamic> _p(
+        String id, String name, String barcode, double ml, double tare) =>
+    {
       'id': id,
       'name': name,
       'barcode': barcode,
@@ -260,13 +265,65 @@ class DemoRepository extends StocktakeRepository {
   DemoRepository() : super(Dio());
 
   final _entries = <Map<String, dynamic>>[
-    {'id': 'e1', 'productId': 'p-absolut', 'productName': 'Absolut Vodka 70cl', 'entryKind': 'SealedCount', 'expectedSealedQuantity': 4, 'expectedQuantityMl': 2800},
-    {'id': 'e2', 'productId': 'p-tanqueray', 'productName': 'Tanqueray London Dry 1L', 'expectedOpenCount': 1, 'expectedQuantityMl': 395},
-    {'id': 'e3', 'productId': 'p-jameson', 'productName': 'Jameson Irish Whiskey 70cl', 'expectedSealedQuantity': 3, 'expectedOpenCount': 1, 'expectedQuantityMl': 2580},
-    {'id': 'e4', 'productId': 'p-aperol', 'productName': 'Aperol 70cl', 'expectedOpenCount': 1, 'expectedQuantityMl': 230},
-    {'id': 'e5', 'productId': 'p-hendricks', 'productName': "Hendrick's Gin 70cl", 'entryKind': 'SealedCount', 'expectedSealedQuantity': 2, 'expectedQuantityMl': 1400},
-    {'id': 'e6', 'productId': 'p-baileys', 'productName': 'Baileys Original 70cl', 'entryKind': 'WeighedBottle', 'quantityMl': 310, 'expectedOpenCount': 1, 'expectedQuantityMl': 395, 'source': 'MobileBluetooth'},
-    {'id': 'e7', 'productId': 'p-kraken', 'productName': 'Kraken Black Spiced Rum 70cl', 'entryKind': 'SealedCount', 'sealedQuantity': 2, 'quantityMl': 1400, 'expectedSealedQuantity': 2, 'expectedQuantityMl': 1400, 'source': 'SealedCountOffline'},
+    {
+      'id': 'e1',
+      'productId': 'p-absolut',
+      'productName': 'Absolut Vodka 70cl',
+      'entryKind': 'SealedCount',
+      'expectedSealedQuantity': 4,
+      'expectedQuantityMl': 2800
+    },
+    {
+      'id': 'e2',
+      'productId': 'p-tanqueray',
+      'productName': 'Tanqueray London Dry 1L',
+      'expectedOpenCount': 1,
+      'expectedQuantityMl': 395
+    },
+    {
+      'id': 'e3',
+      'productId': 'p-jameson',
+      'productName': 'Jameson Irish Whiskey 70cl',
+      'expectedSealedQuantity': 3,
+      'expectedOpenCount': 1,
+      'expectedQuantityMl': 2580
+    },
+    {
+      'id': 'e4',
+      'productId': 'p-aperol',
+      'productName': 'Aperol 70cl',
+      'expectedOpenCount': 1,
+      'expectedQuantityMl': 230
+    },
+    {
+      'id': 'e5',
+      'productId': 'p-hendricks',
+      'productName': "Hendrick's Gin 70cl",
+      'entryKind': 'SealedCount',
+      'expectedSealedQuantity': 2,
+      'expectedQuantityMl': 1400
+    },
+    {
+      'id': 'e6',
+      'productId': 'p-baileys',
+      'productName': 'Baileys Original 70cl',
+      'entryKind': 'WeighedBottle',
+      'quantityMl': 310,
+      'expectedOpenCount': 1,
+      'expectedQuantityMl': 395,
+      'source': 'MobileBluetooth'
+    },
+    {
+      'id': 'e7',
+      'productId': 'p-kraken',
+      'productName': 'Kraken Black Spiced Rum 70cl',
+      'entryKind': 'SealedCount',
+      'sealedQuantity': 2,
+      'quantityMl': 1400,
+      'expectedSealedQuantity': 2,
+      'expectedQuantityMl': 1400,
+      'source': 'SealedCountOffline'
+    },
   ];
 
   @override
@@ -318,26 +375,49 @@ class DemoRepository extends StocktakeRepository {
       ];
   @override
   Future<List<Map<String, dynamic>>> shifts(String venue) async => [
-        {'id': 's-3', 'name': 'Thursday evening', 'status': 'Closed', 'scheduledStartTime': '17:00', 'scheduledEndTime': '23:00'},
-        {'id': 's-2', 'name': 'Thursday day', 'status': 'Closed', 'scheduledStartTime': '11:00', 'scheduledEndTime': '17:00'},
-        {'id': 's-1', 'name': 'Wednesday evening', 'status': 'Closing', 'scheduledStartTime': '17:00', 'scheduledEndTime': '23:00'},
+        {
+          'id': 's-3',
+          'name': 'Thursday evening',
+          'status': 'Closed',
+          'scheduledStartTime': '17:00',
+          'scheduledEndTime': '23:00'
+        },
+        {
+          'id': 's-2',
+          'name': 'Thursday day',
+          'status': 'Closed',
+          'scheduledStartTime': '11:00',
+          'scheduledEndTime': '17:00'
+        },
+        {
+          'id': 's-1',
+          'name': 'Wednesday evening',
+          'status': 'Closing',
+          'scheduledStartTime': '17:00',
+          'scheduledEndTime': '23:00'
+        },
       ];
   @override
   Future<List<Map<String, dynamic>>> shiftTemplates(String venue) async => [
         {'id': 't-1', 'name': 'Day', 'startTime': '11:00', 'endTime': '17:00'},
-        {'id': 't-2', 'name': 'Evening', 'startTime': '17:00', 'endTime': '23:30'},
+        {
+          'id': 't-2',
+          'name': 'Evening',
+          'startTime': '17:00',
+          'endTime': '23:30'
+        },
       ];
   @override
-  Future<Map<String, dynamic>> expectedStock(String location) async =>
+  Future<Map<String, dynamic>> expectedStock(String locationId) async =>
       {'productCount': 42, 'totalSealedBottles': 118, 'totalOpenBottles': 37};
   @override
   Future<bool> simulatorAvailable() async => false;
   @override
   Future<void> command(String path, [dynamic body]) async {}
   @override
-  Future<void> confirmProductEmpty(String session, String product,
+  Future<void> confirmProductEmpty(String sessionId, String productId,
       {String? reason}) async {
-    final e = _entries.firstWhere((e) => e['productId'] == product);
+    final e = _entries.firstWhere((e) => e['productId'] == productId);
     e['entryKind'] = 'ConfirmedEmpty';
     e['quantityMl'] = 0;
   }
@@ -352,7 +432,8 @@ class _MemoryCounts implements CountPersistence {
 }
 
 class DemoSync extends OfflineCountSync {
-  DemoSync() : super(Dio(), _MemoryCounts(), () async => 'demo', automatic: false);
+  DemoSync()
+      : super(Dio(), _MemoryCounts(), () async => 'demo', automatic: false);
 
   @override
   Future<Map<String, dynamic>> prepare(String session,
@@ -394,7 +475,8 @@ class _ComponentSheetState extends State<ComponentSheet> {
         children: [
           const PmSectionHeader('Buttons'),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton(onPressed: () {}, child: const Text('Start opening count')),
+            FilledButton(
+                onPressed: () {}, child: const Text('Start opening count')),
             OutlinedButton(onPressed: () {}, child: const Text('Find product')),
             TextButton(onPressed: () {}, child: const Text('Not this bottle')),
             const FilledButton(onPressed: null, child: Text('Finalise count')),
@@ -402,16 +484,29 @@ class _ComponentSheetState extends State<ComponentSheet> {
           gap(),
           const PmSectionHeader('Status'),
           const Wrap(spacing: 8, runSpacing: 8, children: [
-            PmStatusChip(label: 'Stable', tone: PmTone.success, icon: Icons.check_circle_outline),
-            PmStatusChip(label: 'Low', tone: PmTone.attention, icon: Icons.priority_high),
-            PmStatusChip(label: 'Scale lost', tone: PmTone.danger, icon: Icons.bluetooth_disabled),
-            PmStatusChip(label: 'On phone', tone: PmTone.info, icon: Icons.cloud_off_outlined),
+            PmStatusChip(
+                label: 'Stable',
+                tone: PmTone.success,
+                icon: Icons.check_circle_outline),
+            PmStatusChip(
+                label: 'Low',
+                tone: PmTone.attention,
+                icon: Icons.priority_high),
+            PmStatusChip(
+                label: 'Scale lost',
+                tone: PmTone.danger,
+                icon: Icons.bluetooth_disabled),
+            PmStatusChip(
+                label: 'On phone',
+                tone: PmTone.info,
+                icon: Icons.cloud_off_outlined),
             PmStatusChip(label: 'Stockroom', icon: Icons.inventory_2_outlined),
           ]),
           const PmBanner(
             tone: PmTone.danger,
             title: 'The scale dropped out',
-            message: 'Your 12 readings are safe. Wake the scale and it reconnects.',
+            message:
+                'Your 12 readings are safe. Wake the scale and it reconnects.',
           ),
           const PmBanner(
             tone: PmTone.attention,
@@ -435,13 +530,26 @@ class _ComponentSheetState extends State<ComponentSheet> {
             ],
           ),
           gap(),
-          PmStepper(value: _sealed, onChanged: (v) => setState(() => _sealed = v)),
+          PmStepper(
+              value: _sealed, onChanged: (v) => setState(() => _sealed = v)),
           gap(),
           const PmSectionHeader('Metrics'),
           const Row(children: [
-            Expanded(child: PmMetricTile(label: 'Difference', value: '−£38', delta: '3 products', deltaTone: PmTone.danger, deltaIcon: Icons.arrow_downward)),
+            Expanded(
+                child: PmMetricTile(
+                    label: 'Difference',
+                    value: '−£38',
+                    delta: '3 products',
+                    deltaTone: PmTone.danger,
+                    deltaIcon: Icons.arrow_downward)),
             SizedBox(width: 8),
-            Expanded(child: PmMetricTile(label: 'Counted', value: '42', delta: '39 match', deltaTone: PmTone.success, deltaIcon: Icons.check)),
+            Expanded(
+                child: PmMetricTile(
+                    label: 'Counted',
+                    value: '42',
+                    delta: '39 match',
+                    deltaTone: PmTone.success,
+                    deltaIcon: Icons.check)),
           ]),
           gap(),
           const PmSectionHeader('Rows'),
@@ -457,18 +565,23 @@ class _ComponentSheetState extends State<ComponentSheet> {
               leading: const PmProductImage(url: null),
               title: 'Tanqueray London Dry 1L',
               subtitle: '1 open',
-              trailing: const PmStatusChip(label: 'Low', tone: PmTone.attention, icon: Icons.priority_high),
+              trailing: const PmStatusChip(
+                  label: 'Low',
+                  tone: PmTone.attention,
+                  icon: Icons.priority_high),
               onTap: () {},
             ),
           ]),
           gap(),
           const PmSectionHeader('Bottle level'),
-          const Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            BottleLevel(fillPercent: .86, width: 44, height: 112),
-            BottleLevel(fillPercent: .52, width: 44, height: 112),
-            BottleLevel(fillPercent: .16, width: 44, height: 112),
-            BottleLevel(fillPercent: 0, width: 44, height: 112),
-          ]),
+          const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                BottleLevel(fillPercent: .86, width: 44, height: 112),
+                BottleLevel(fillPercent: .52, width: 44, height: 112),
+                BottleLevel(fillPercent: .16, width: 44, height: 112),
+                BottleLevel(fillPercent: 0, width: 44, height: 112),
+              ]),
           gap(),
           const PmSectionHeader('Hero'),
           PmHero(
@@ -480,13 +593,15 @@ class _ComponentSheetState extends State<ComponentSheet> {
               PmHeroStat('118', 'sealed'),
               PmHeroStat('37', 'open'),
             ],
-            action: FilledButton(onPressed: () {}, child: const Text('Start opening count')),
+            action: FilledButton(
+                onPressed: () {}, child: const Text('Start opening count')),
           ),
           gap(),
           const PmSectionHeader('Empty state'),
           PmEmptyState(
             title: 'Nothing to count yet',
-            message: 'Receive a delivery into Main Bar and it will appear here.',
+            message:
+                'Receive a delivery into Main Bar and it will appear here.',
             actionLabel: 'Receive stock',
             onAction: () {},
           ),
