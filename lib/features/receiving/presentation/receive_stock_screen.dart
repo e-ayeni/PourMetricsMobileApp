@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/ux_helpers.dart';
 import '../../catalogue/presentation/catalogue_image.dart';
 import '../../catalogue/presentation/catalogue_screen.dart';
@@ -476,10 +476,10 @@ class _ReceiveStockState extends ConsumerState<ReceiveStockScreen> {
                       child: const Text('Refresh access'),
                     ),
                   ] else if (_receipt != null) ...[
-                    const Icon(
+                    Icon(
                       Icons.check_circle_outline,
                       size: 48,
-                      color: AppColors.success,
+                      color: context.pm.success,
                     ),
                     const SizedBox(height: 8),
                     Text(

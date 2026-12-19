@@ -3,9 +3,8 @@ import '../../auth/providers/permissions_provider.dart';
 import '../../catalogue/presentation/catalogue_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/widgets/error_view.dart';
@@ -121,9 +120,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final full = double.tryParse(_fullWeightCtrl.text);
     if (empty == null || full == null || full <= empty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Full weight must be greater than empty weight.'),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.pm.danger,
         ),
       );
       return;
@@ -163,17 +162,17 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         _loadFuture = _fetchProduct();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Product updated'),
-          backgroundColor: AppColors.success,
+          backgroundColor: context.pm.success,
         ),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Failed to save'),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.pm.danger,
         ),
       );
     } finally {
@@ -225,7 +224,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ),
                   Text(
                     'Bottle size: ${volume.toStringAsFixed(0)} ml',
-                    style: AppTextStyles.caption,
+                    style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                   ),
                   const SizedBox(height: 12),
                   ProductCalibrationPanel(
@@ -238,7 +237,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     const SizedBox(height: 8),
                     Text(
                       sheetError!,
-                      style: const TextStyle(color: AppColors.error),
+                      style: TextStyle(color: context.pm.danger),
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -320,9 +319,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         _loadFuture = _fetchProduct();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Calibration saved'),
-          backgroundColor: AppColors.success,
+          backgroundColor: context.pm.success,
         ),
       );
     }
@@ -383,18 +382,18 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     ? TextButton(
                         onPressed: _saving ? null : _save,
                         child: _saving
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: AppColors.primaryDark,
+                                  color: context.pm.actionStrong,
                                 ),
                               )
-                            : const Text(
+                            : Text(
                                 'Save',
                                 style: TextStyle(
-                                  color: AppColors.primaryDark,
+                                  color: context.pm.actionStrong,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -419,19 +418,19 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               Center(
                 child: CircleAvatar(
                   radius: 36,
-                  backgroundColor: AppColors.primaryLight,
+                  backgroundColor: context.pm.actionTint,
                   child: Text(
                     name.isNotEmpty ? name[0].toUpperCase() : '?',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 30,
-                      color: AppColors.primaryDark,
+                      color: context.pm.actionStrong,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 8),
-              Center(child: Text(category, style: AppTextStyles.caption)),
+              Center(child: Text(category, style: PmText.bodySm.copyWith(color: context.pm.inkMuted))),
               const SizedBox(height: 28),
               if (d['imageUrl'] != null) CatalogueImage(data: d),
               InfoSection(

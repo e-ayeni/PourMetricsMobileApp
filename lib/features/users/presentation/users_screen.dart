@@ -1,8 +1,7 @@
 import 'permission_editor.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/widgets/error_view.dart';
@@ -43,7 +42,7 @@ class UsersScreen extends ConsumerWidget {
           onRefresh: () async => ref.invalidate(usersListProvider),
           child: users.isEmpty
               ? Center(
-                  child: Text('No users found', style: AppTextStyles.caption),
+                  child: Text('No users found', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.all(12),
@@ -94,12 +93,12 @@ class _UserTile extends ConsumerWidget {
           children: [
             CircleAvatar(
               backgroundColor: isActive
-                  ? AppColors.primaryLight
-                  : AppColors.border,
+                  ? context.pm.actionTint
+                  : context.pm.border,
               child: Text(
                 initial,
                 style: TextStyle(
-                  color: isActive ? AppColors.primaryDark : AppColors.textMuted,
+                  color: isActive ? context.pm.actionStrong : context.pm.inkMuted,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -113,7 +112,7 @@ class _UserTile extends ConsumerWidget {
                     children: [
                       Text(
                         displayName.isNotEmpty ? displayName : email,
-                        style: AppTextStyles.body,
+                        style: PmText.body,
                       ),
                       if (!isActive) ...[
                         const SizedBox(width: 8),
@@ -123,20 +122,20 @@ class _UserTile extends ConsumerWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.error.withAlpha(20),
+                            color: context.pm.danger.withAlpha(20),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
                             'Inactive',
-                            style: AppTextStyles.tag.copyWith(
-                              color: AppColors.error,
+                            style: PmText.overline.copyWith(
+                              color: context.pm.danger,
                             ),
                           ),
                         ),
                       ],
                     ],
                   ),
-                  Text(email, style: AppTextStyles.caption),
+                  Text(email, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                 ],
               ),
             ),
@@ -144,9 +143,9 @@ class _UserTile extends ConsumerWidget {
             _RoleDropdown(userId: id, currentRole: role, isActive: isActive),
             // Deactivate / reactivate menu
             PopupMenuButton<String>(
-              icon: const Icon(
+              icon: Icon(
                 Icons.more_vert,
-                color: AppColors.textMuted,
+                color: context.pm.inkMuted,
                 size: 20,
               ),
               onSelected: (action) =>
@@ -166,7 +165,7 @@ class _UserTile extends ConsumerWidget {
                           isActive
                               ? Icons.block_outlined
                               : Icons.check_circle_outline,
-                          color: isActive ? AppColors.error : AppColors.success,
+                          color: isActive ? context.pm.danger : context.pm.success,
                           size: 18,
                         ),
                         const SizedBox(width: 8),
@@ -218,8 +217,8 @@ class _UserTile extends ConsumerWidget {
               action == 'deactivate' ? 'Deactivate' : 'Reactivate',
               style: TextStyle(
                 color: action == 'deactivate'
-                    ? AppColors.error
-                    : AppColors.success,
+                    ? context.pm.danger
+                    : context.pm.success,
               ),
             ),
           ),
@@ -233,9 +232,9 @@ class _UserTile extends ConsumerWidget {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('Action failed'),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.pm.danger,
           ),
         );
       }
@@ -256,11 +255,11 @@ class _RoleDropdown extends ConsumerWidget {
   final String currentRole;
   final bool isActive;
 
-  Color _roleColor(String role) => switch (role) {
-    'Admin' => AppColors.error,
-    'Manager' => AppColors.warning,
-    'Bartender' => AppColors.primaryDark,
-    _ => AppColors.textMuted,
+  Color _roleColor(BuildContext context, String role) => switch (role) {
+    'Admin' => context.pm.danger,
+    'Manager' => context.pm.actionStrong,
+    'Bartender' => context.pm.actionStrong,
+    _ => context.pm.inkMuted,
   };
 
   @override
@@ -274,9 +273,9 @@ class _RoleDropdown extends ConsumerWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: _roleColor(currentRole).withAlpha(20),
+              color: _roleColor(context, currentRole).withAlpha(20),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: _roleColor(currentRole).withAlpha(60)),
+              border: Border.all(color: _roleColor(context, currentRole).withAlpha(60)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -286,7 +285,7 @@ class _RoleDropdown extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: _roleColor(currentRole),
+                    color: _roleColor(context, currentRole),
                   ),
                 ),
                 if (isActive) ...[
@@ -294,7 +293,7 @@ class _RoleDropdown extends ConsumerWidget {
                   Icon(
                     Icons.arrow_drop_down,
                     size: 16,
-                    color: _roleColor(currentRole),
+                    color: _roleColor(context, currentRole),
                   ),
                 ],
               ],
@@ -337,9 +336,9 @@ class _RoleDropdown extends ConsumerWidget {
                     } catch (_) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
+                          SnackBar(
                             content: Text('Failed to update role'),
-                            backgroundColor: AppColors.error,
+                            backgroundColor: context.pm.danger,
                           ),
                         );
                       }
@@ -406,15 +405,15 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Invite sent to $email'),
-          backgroundColor: AppColors.success,
+          backgroundColor: context.pm.success,
         ),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Failed to send invite'),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.pm.danger,
         ),
       );
     } finally {
@@ -445,7 +444,7 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
             decoration: const InputDecoration(labelText: 'Name'),
           ),
           const SizedBox(height: 16),
-          Text('Role', style: AppTextStyles.label),
+          Text('Role', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: _selectedRole,
@@ -465,15 +464,15 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
         ElevatedButton(
           onPressed: _sending ? null : _send,
           child: _sending
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.white,
+                    color: context.pm.onAction,
                   ),
                 )
-              : const Text('Send Invite'),
+              : const Text('Send invite'),
         ),
       ],
     );

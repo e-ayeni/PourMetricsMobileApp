@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/ui/ui.dart';
 import '../../../core/widgets/ux_helpers.dart';
 import '../../inventory/presentation/barcode_scanner_screen.dart';
 
@@ -329,55 +330,57 @@ class _SealedCountSheetState extends State<_SealedCountSheet> {
                       ),
               ),
             ] else ...[
-              Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  title: Text(product['name'] as String),
-                  subtitle: Text(
-                    '${vol.toStringAsFixed(0)} ml per bottle'
-                    '${widget.expectedQuantity != null && widget.expectedQuantity! > 0 ? ' · Expected ${widget.expectedQuantity} sealed' : ''}',
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => setState(() => _pickingProduct = true),
-                    child: const Text('Change'),
+              Row(children: [
+                PmProductImage.of(product),
+                const SizedBox(width: PmSpace.s3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(product['name'] as String, style: PmText.title),
+                      Text(
+                        '${PmFormat.ml(vol)} a bottle'
+                        '${widget.expectedQuantity != null && widget.expectedQuantity! > 0 ? ' · expect ${widget.expectedQuantity}' : ''}',
+                        style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
+                      ),
+                    ],
                   ),
                 ),
+                TextButton(
+                  onPressed: () => setState(() => _pickingProduct = true),
+                  child: const Text('Change'),
+                ),
+              ]),
+              const SizedBox(height: PmSpace.s5),
+              PmStepper(
+                value: _parsedQty,
+                semanticLabel: 'Sealed bottles',
+                onChanged: (v) {
+                  _setQty(v);
+                  setState(() => _error = null);
+                },
               ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  IconButton.filledTonal(
-                    tooltip: 'Decrease by 1',
-                    onPressed: _parsedQty > 0
-                        ? () => _setQty(_parsedQty - 1)
-                        : null,
-                    icon: const Icon(Icons.remove),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _qtyCtrl,
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall,
-                      decoration: const InputDecoration(
-                        labelText: 'Sealed full bottles',
-                      ),
-                      onChanged: (_) => setState(() => _error = null),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton.filledTonal(
-                    tooltip: 'Increase by 1',
-                    onPressed: () => _setQty(_parsedQty + 1),
-                    icon: const Icon(Icons.add),
-                  ),
-                ],
+              const SizedBox(height: PmSpace.s2),
+              Text(
+                _parsedQty == 0
+                    ? 'Saving 0 removes the sealed count for this product.'
+                    : [
+                        '= ${PmFormat.ml(totalMl)}',
+                        if (widget.expectedQuantity != null &&
+                            widget.expectedQuantity! > 0 &&
+                            _parsedQty != widget.expectedQuantity)
+                          _parsedQty > widget.expectedQuantity!
+                              ? '${_parsedQty - widget.expectedQuantity!} more than expected'
+                              : '${widget.expectedQuantity! - _parsedQty} fewer than expected',
+                      ].join(' · '),
+                textAlign: TextAlign.center,
+                style: PmText.metricSm.copyWith(color: context.pm.inkMuted),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: PmSpace.s3),
               Wrap(
-                spacing: 8,
-                runSpacing: 6,
+                alignment: WrapAlignment.center,
+                spacing: PmSpace.s2,
+                runSpacing: PmSpace.s2,
                 children: [
                   ActionChip(
                     label: const Text('+6 (half case)'),
@@ -388,26 +391,18 @@ class _SealedCountSheetState extends State<_SealedCountSheet> {
                     onPressed: () => _setQty(_parsedQty + 12),
                   ),
                   if (widget.expectedQuantity != null &&
-                      widget.expectedQuantity! > 0)
+                      widget.expectedQuantity! > 0 &&
+                      _parsedQty != widget.expectedQuantity)
                     ActionChip(
-                      label: Text('Expected (${widget.expectedQuantity})'),
+                      label: Text('Back to ${widget.expectedQuantity}'),
                       onPressed: () => _setQty(widget.expectedQuantity!),
                     ),
                   if (_parsedQty > 0)
                     ActionChip(
-                      label: const Text('Clear (0)'),
+                      label: const Text('None (0)'),
                       onPressed: () => _setQty(0),
                     ),
                 ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _parsedQty == 0
-                    ? 'Saving 0 removes the sealed count for this product.'
-                    : 'Total sealed volume: ${totalMl.toStringAsFixed(0)} ml',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
               ),
               const SizedBox(height: 14),
               Card(
@@ -506,12 +501,15 @@ class _SealedCountSheetState extends State<_SealedCountSheet> {
               TextField(
                 controller: _noteCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Note (optional, e.g. Back storeroom)',
+                  labelText: 'Note (optional)',
+                  hintText: 'Back storeroom',
                 ),
                 maxLength: 200,
               ),
               const SizedBox(height: 8),
               FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(PmSize.controlLg)),
                 onPressed: _busyPhoto ? null : _save,
                 icon: const Icon(Icons.check),
                 label: Text(

@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/constants/api_constants.dart';
@@ -38,9 +37,9 @@ class AlertsScreen extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.check_circle_outline,
-                        size: 56, color: AppColors.success),
+                        size: 56, color: context.pm.success),
                     SizedBox(height: 12),
-                    Text('No active alerts', style: AppTextStyles.caption),
+                    Text('No active alerts', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                   ],
                 ),
               )
@@ -74,7 +73,7 @@ class _AlertTile extends StatelessWidget {
         ? DateFormat('d MMM HH:mm').format(DateTime.parse(ts).toLocal())
         : '';
 
-    final typeColor = _typeColor(type);
+    final typeColor = _typeColor(context, type);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -84,16 +83,16 @@ class _AlertTile extends StatelessWidget {
           child: Icon(_typeIcon(type), color: typeColor, size: 20),
         ),
         title: Text(type,
-            style: AppTextStyles.title.copyWith(color: typeColor)),
+            style: PmText.subtitle.copyWith(color: typeColor)),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(message, style: AppTextStyles.body),
-            Text(time, style: AppTextStyles.caption),
+            Text(message, style: PmText.body),
+            Text(time, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
           ],
         ),
         trailing: isAcknowledged
-            ? const Icon(Icons.check_circle, color: AppColors.success)
+            ? Icon(Icons.check_circle, color: context.pm.success)
             : TextButton(
                 onPressed: () =>
                     _acknowledge(context, data['id'] as String?),
@@ -103,12 +102,12 @@ class _AlertTile extends StatelessWidget {
     );
   }
 
-  Color _typeColor(String type) {
+  Color _typeColor(BuildContext context, String type) {
     final t = type.toLowerCase();
-    if (t.contains('oversize')) return AppColors.warning;
-    if (t.contains('after')) return Colors.purple;
-    if (t.contains('battery')) return AppColors.error;
-    return AppColors.primaryDark;
+    if (t.contains('oversize')) return context.pm.actionStrong;
+    if (t.contains('after')) return context.pm.info;
+    if (t.contains('battery')) return context.pm.danger;
+    return context.pm.actionStrong;
   }
 
   IconData _typeIcon(String type) {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/beep_player.dart';
 
 /// Full-screen barcode scanner. Pops with the scanned barcode string,
@@ -137,7 +137,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
               width: 260,
               height: 160,
               decoration: BoxDecoration(
-                border: Border.all(color: AppColors.primary, width: 2.5),
+                border: Border.all(color: context.pm.action, width: 2.5),
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
@@ -157,10 +157,10 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
                 const SizedBox(height: 16),
                 TextButton.icon(
                   onPressed: _enterManually,
-                  icon: const Icon(Icons.keyboard, color: AppColors.gold),
-                  label: const Text(
+                  icon: Icon(Icons.keyboard, color: context.pm.action),
+                  label: Text(
                     'Enter manually',
-                    style: TextStyle(color: AppColors.gold),
+                    style: TextStyle(color: context.pm.action),
                   ),
                 ),
               ],

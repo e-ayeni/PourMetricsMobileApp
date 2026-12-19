@@ -1,10 +1,9 @@
 import '../../auth/providers/permissions_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/widgets/bottle_fill_widget.dart';
@@ -65,17 +64,17 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
       if (!mounted) return;
       setState(() => _editing = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Bottle updated'),
-          backgroundColor: AppColors.success,
+          backgroundColor: context.pm.success,
         ),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Failed to save'),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.pm.danger,
         ),
       );
     } finally {
@@ -98,9 +97,9 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
+            child: Text(
               'Retire',
-              style: TextStyle(color: AppColors.error),
+              style: TextStyle(color: context.pm.danger),
             ),
           ),
         ],
@@ -116,9 +115,9 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Failed to retire bottle'),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.pm.danger,
         ),
       );
     }
@@ -170,18 +169,18 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                     ? TextButton(
                         onPressed: _saving ? null : _save,
                         child: _saving
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: AppColors.primaryDark,
+                                  color: context.pm.actionStrong,
                                 ),
                               )
-                            : const Text(
+                            : Text(
                                 'Save',
                                 style: TextStyle(
-                                  color: AppColors.primaryDark,
+                                  color: context.pm.actionStrong,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -215,7 +214,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                     const SizedBox(height: 10),
                     Text(
                       product,
-                      style: AppTextStyles.heading,
+                      style: PmText.headline,
                       textAlign: TextAlign.center,
                     ),
                     if (isRetired)
@@ -226,13 +225,13 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.error.withAlpha(20),
+                          color: context.pm.danger.withAlpha(20),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           'RETIRED',
-                          style: AppTextStyles.tag.copyWith(
-                            color: AppColors.error,
+                          style: PmText.overline.copyWith(
+                            color: context.pm.danger,
                           ),
                         ),
                       ),
@@ -292,7 +291,7 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                       d['location'] as String? ?? 'Bar',
                       coaster,
                     ),
-                    valueColor: _locationColor(
+                    valueColor: _locationColor(context, 
                       d['location'] as String? ?? 'Bar',
                     ),
                   ),
@@ -302,8 +301,8 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                         ? '$coaster${barLocation != null ? ' · $barLocation' : ''}'
                         : 'Not on a coaster',
                     valueColor: coaster != null
-                        ? AppColors.success
-                        : AppColors.textMuted,
+                        ? context.pm.success
+                        : context.pm.inkMuted,
                   ),
                 ],
               ),
@@ -361,17 +360,17 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text('Moved to $target.'),
-                          backgroundColor: AppColors.success,
+                          backgroundColor: context.pm.success,
                         ),
                       );
                     } catch (_) {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
+                        SnackBar(
                           content: Text(
                             'Could not move bottle. Check your connection and try again.',
                           ),
-                          backgroundColor: AppColors.error,
+                          backgroundColor: context.pm.danger,
                         ),
                       );
                     }
@@ -384,16 +383,16 @@ class _BottleDetailScreenState extends ConsumerState<BottleDetailScreen> {
                 const Divider(),
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.archive_outlined,
-                    color: AppColors.error,
+                    color: context.pm.danger,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Retire Bottle',
-                    style: TextStyle(color: AppColors.error),
+                    style: TextStyle(color: context.pm.danger),
                   ),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.error),
+                    side: BorderSide(color: context.pm.danger),
                     minimumSize: const Size(double.infinity, 52),
                   ),
                   onPressed: () => _retire(d),
@@ -415,11 +414,11 @@ String _locationLabel(String location, String? coasterName) =>
       _ => 'At bar',
     };
 
-Color _locationColor(String location) => switch (location) {
-  'Stockroom' => AppColors.textMuted,
-  'OnCoaster' => AppColors.success,
-  'TableService' => AppColors.warning,
-  _ => AppColors.info,
+Color _locationColor(BuildContext context, String location) => switch (location) {
+  'Stockroom' => context.pm.inkMuted,
+  'OnCoaster' => context.pm.success,
+  'TableService' => context.pm.actionStrong,
+  _ => context.pm.info,
 };
 
 class _VenueDropdown extends ConsumerWidget {
@@ -433,7 +432,7 @@ class _VenueDropdown extends ConsumerWidget {
     return async.when(
       loading: () => const LinearProgressIndicator(),
       error: (_, __) =>
-          Text('Failed to load venues', style: AppTextStyles.caption),
+          Text('Failed to load venues', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
       data: (venues) => DropdownButtonFormField<String>(
         initialValue: currentId,
         decoration: const InputDecoration(),

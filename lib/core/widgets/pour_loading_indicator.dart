@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import '../constants/app_colors.dart';
+import '../../core/ui/ui.dart';
 
 class PourLoadingIndicator extends StatefulWidget {
   const PourLoadingIndicator({super.key, this.size = 64});
@@ -44,6 +44,7 @@ class _PourLoadingIndicatorState extends State<PourLoadingIndicator>
         return CustomPaint(
           size: Size(widget.size, widget.size),
           painter: _PourPainter(
+            c: context.pm,
             fillLevel: Curves.easeInOut.transform(_fillController.value),
             wavePhase: _waveController.value * 2 * pi,
           ),
@@ -54,7 +55,13 @@ class _PourLoadingIndicatorState extends State<PourLoadingIndicator>
 }
 
 class _PourPainter extends CustomPainter {
-  _PourPainter({required this.fillLevel, required this.wavePhase});
+  _PourPainter({
+    required this.fillLevel,
+    required this.wavePhase,
+    required this.c,
+  });
+
+  final PmColors c;
 
   final double fillLevel;
   final double wavePhase;
@@ -62,7 +69,6 @@ class _PourPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final s = size.width;
-    final cx = s / 2;
 
     // Drop shape path (matching the SVG viewBox 0 0 120 120, scaled to size)
     final scale = s / 120;
@@ -106,7 +112,7 @@ class _PourPainter extends CustomPainter {
     canvas.clipPath(dropPath);
 
     final liquidPaint = Paint()
-      ..color = AppColors.primary.withAlpha(180)
+      ..color = c.action.withAlpha(180)
       ..style = PaintingStyle.fill;
     canvas.drawPath(wavePath, liquidPaint);
 
@@ -124,7 +130,7 @@ class _PourPainter extends CustomPainter {
     wave2Path.close();
 
     final liquid2Paint = Paint()
-      ..color = AppColors.primaryDark.withAlpha(120)
+      ..color = c.actionStrong.withAlpha(120)
       ..style = PaintingStyle.fill;
     canvas.drawPath(wave2Path, liquid2Paint);
 
@@ -132,7 +138,7 @@ class _PourPainter extends CustomPainter {
 
     // Drop outline
     final outlinePaint = Paint()
-      ..color = AppColors.textPrimary
+      ..color = c.ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5 * scale
       ..strokeJoin = StrokeJoin.round;
@@ -140,7 +146,7 @@ class _PourPainter extends CustomPainter {
 
     // Gauge tick marks on the left
     final tickPaint = Paint()
-      ..color = AppColors.primary
+      ..color = c.action
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6 * scale
       ..strokeCap = StrokeCap.round;

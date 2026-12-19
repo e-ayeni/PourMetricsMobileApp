@@ -169,10 +169,10 @@ void main() {
       expect(find.text('Save 2 sealed bottles'), findsOneWidget);
       await tester.tap(find.text('+6 (half case)'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Increase by 1'));
+      await tester.tap(find.byTooltip('One more'));
       await tester.pumpAndSettle();
       expect(find.text('Save 9 sealed bottles'), findsOneWidget);
-      expect(find.text('Total sealed volume: 6300 ml'), findsOneWidget);
+      expect(find.text('= 6,300 ml · 7 more than expected'), findsOneWidget);
 
       // Attach shelf photo
       await tester.ensureVisible(find.text('Take photo'));

@@ -175,7 +175,10 @@ class _PmStepperState extends State<PmStepper> {
 
   Widget _button(IconData icon, String label, int delta, bool enabled) {
     final c = context.pm;
-    return Semantics(
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
       button: true,
       label: label,
       enabled: enabled,
@@ -196,6 +199,7 @@ class _PmStepperState extends State<PmStepper> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

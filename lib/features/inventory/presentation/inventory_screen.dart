@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/bottle_fill_widget.dart';
@@ -121,8 +120,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         floatingActionButton: canReceive
             ? FloatingActionButton.extended(
                 onPressed: () => context.push('/inventory/receive-stock'),
-                backgroundColor: AppColors.primaryDark,
-                foregroundColor: Colors.white,
                 icon: const Icon(Icons.add_box_outlined),
                 label: const Text('Receive stock'),
               )
@@ -193,7 +190,7 @@ class _BottlesTab extends ConsumerWidget {
                             children: [
                               Text(
                                 'No bottles match this view',
-                                style: AppTextStyles.body,
+                                style: PmText.body,
                               ),
                               if (canReceive) ...[
                                 const SizedBox(height: 12),
@@ -299,23 +296,23 @@ class _BottleTile extends ConsumerWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(product, style: AppTextStyles.title),
+                          child: Text(product, style: PmText.subtitle),
                         ),
                         if (isRetired)
-                          const _StatusChip(
+                          _StatusChip(
                             label: 'Retired',
-                            color: AppColors.error,
+                            color: context.pm.danger,
                           )
                         else if (isLow)
-                          const _StatusChip(
+                          _StatusChip(
                             label: 'Low',
-                            color: AppColors.warning,
+                            color: context.pm.actionStrong,
                           ),
                       ],
                     ),
                     if (venue.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text(venue, style: AppTextStyles.caption),
+                      Text(venue, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                     ],
                     const SizedBox(height: 6),
                     _LocationBadge(location: location, coasterName: coaster),
@@ -323,7 +320,7 @@ class _BottleTile extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, color: AppColors.textMuted),
+              Icon(Icons.chevron_right, color: context.pm.inkMuted),
             ],
           ),
         ),
@@ -358,17 +355,17 @@ class _BottleTile extends ConsumerWidget {
             await action();
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(ok), backgroundColor: AppColors.success),
+                SnackBar(content: Text(ok), backgroundColor: context.pm.success),
               );
             }
           } catch (_) {
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
+                SnackBar(
                   content: Text(
                     'Could not move bottle. Check your connection and try again.',
                   ),
-                  backgroundColor: AppColors.error,
+                  backgroundColor: context.pm.danger,
                 ),
               );
             }
@@ -428,21 +425,21 @@ class _LocationBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, icon, label) = switch (location) {
       'Stockroom' => (
-        AppColors.textMuted,
+        context.pm.inkMuted,
         Icons.inventory_2_outlined,
         'Stockroom',
       ),
       'OnCoaster' => (
-        AppColors.success,
+        context.pm.success,
         Icons.sensors,
         coasterName ?? 'On coaster',
       ),
       'TableService' => (
-        AppColors.warning,
+        context.pm.actionStrong,
         Icons.table_restaurant_outlined,
         coasterName ?? 'Table service',
       ),
-      _ => (AppColors.info, Icons.local_bar_outlined, 'At bar'),
+      _ => (context.pm.info, Icons.local_bar_outlined, 'At bar'),
     };
 
     return Row(
@@ -452,7 +449,7 @@ class _LocationBadge extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: AppTextStyles.caption.copyWith(color: color),
+            style: PmText.bodySm.copyWith(color: context.pm.inkMuted).copyWith(color: color),
           ),
         ),
       ],
@@ -508,7 +505,7 @@ class _ProductsBody extends ConsumerWidget {
                             children: [
                               Text(
                                 'No products in this view',
-                                style: AppTextStyles.body,
+                                style: PmText.body,
                               ),
                               const SizedBox(height: 12),
                               FilledButton.icon(
@@ -610,8 +607,8 @@ class _ProductTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              _ProductThumbnail(
-                imageUrl: data['imageUrl'] as String?,
+              PmProductImage(
+                url: data['imageUrl'] as String?,
                 name: name,
               ),
               const SizedBox(width: 12),
@@ -621,25 +618,25 @@ class _ProductTile extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text(name, style: AppTextStyles.body)),
+                        Expanded(child: Text(name, style: PmText.body)),
                         _StatusChip(
                           label: ready ? 'Ready' : 'Needs setup',
-                          color: ready ? AppColors.success : AppColors.warning,
+                          color: ready ? context.pm.success : context.pm.actionStrong,
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '$category · ${bottleVolume.toStringAsFixed(0)} ml · ${standardPourMl.toStringAsFixed(0)} ml shot',
-                      style: AppTextStyles.caption,
+                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Stock on hand: ${_stockLabel()}',
-                      style: AppTextStyles.caption.copyWith(
+                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted).copyWith(
                         color: _hasStock
-                            ? AppColors.primaryDark
-                            : AppColors.textMuted,
+                            ? context.pm.actionStrong
+                            : context.pm.inkMuted,
                         fontWeight:
                             _hasStock ? FontWeight.w600 : FontWeight.w400,
                       ),
@@ -652,13 +649,13 @@ class _ProductTile extends StatelessWidget {
                 children: [
                   Text(
                     formatMoney(price, data['currency'] as String?),
-                    style: AppTextStyles.amount,
+                    style: PmText.metricSm,
                   ),
-                  Text('/ shot', style: AppTextStyles.caption),
+                  Text('/ shot', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                 ],
               ),
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right, color: AppColors.textMuted),
+              Icon(Icons.chevron_right, color: context.pm.inkMuted),
             ],
           ),
         ),
@@ -692,10 +689,10 @@ class _FilterBar<T> extends StatelessWidget {
               label: Text(option.$2),
               selected: selected,
               onSelected: (_) => onChanged(option.$1),
-              selectedColor: AppColors.primaryLight,
-              labelStyle: AppTextStyles.body.copyWith(
+              selectedColor: context.pm.actionTint,
+              labelStyle: PmText.body.copyWith(
                 fontSize: 13,
-                color: selected ? AppColors.primaryDark : AppColors.textMuted,
+                color: selected ? context.pm.actionStrong : context.pm.inkMuted,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
@@ -704,49 +701,6 @@ class _FilterBar<T> extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ProductThumbnail extends StatelessWidget {
-  const _ProductThumbnail({required this.imageUrl, required this.name});
-
-  final String? imageUrl;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = imageUrl?.trim();
-    final hasImage =
-        url != null &&
-        url.isNotEmpty &&
-        url.toLowerCase().startsWith('https://');
-    if (hasImage) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          width: 44,
-          height: 44,
-          color: AppColors.primaryLight,
-          child: Image.network(
-            url,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => _fallback(),
-          ),
-        ),
-      );
-    }
-    return _fallback();
-  }
-
-  Widget _fallback() => CircleAvatar(
-    backgroundColor: AppColors.primaryLight,
-    child: Text(
-      name.isNotEmpty ? name[0].toUpperCase() : '?',
-      style: const TextStyle(
-        color: AppColors.primaryDark,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
 }
 
 class _StatusChip extends StatelessWidget {
@@ -763,7 +717,7 @@ class _StatusChip extends StatelessWidget {
         color: color.withAlpha(24),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(label, style: AppTextStyles.tag.copyWith(color: color)),
+      child: Text(label, style: PmText.overline.copyWith(color: color)),
     );
   }
 }

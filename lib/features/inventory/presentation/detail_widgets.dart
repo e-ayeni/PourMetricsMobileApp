@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
+import '../../../core/ui/ui.dart';
 
 class InfoSection extends StatelessWidget {
   const InfoSection({super.key, required this.title, required this.rows});
@@ -14,15 +13,15 @@ class InfoSection extends StatelessWidget {
       children: [
         Text(
           title.toUpperCase(),
-          style: AppTextStyles.label.copyWith(
+          style: PmText.bodySm.copyWith(color: context.pm.inkMuted).copyWith(
               letterSpacing: 0.8, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.pm.surface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: context.pm.border),
           ),
           child: Column(
             children: [
@@ -59,12 +58,12 @@ class InfoRow extends StatelessWidget {
           children: [
             SizedBox(
               width: 130,
-              child: Text(label, style: AppTextStyles.label),
+              child: Text(label, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
             ),
             Expanded(
               child: Text(
                 value,
-                style: (mono ? AppTextStyles.mono : AppTextStyles.body)
+                style: (mono ? PmText.metricSm : PmText.body)
                     .copyWith(color: valueColor),
                 textAlign: TextAlign.end,
               ),
@@ -85,7 +84,7 @@ class EditRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: AppTextStyles.label),
+            Text(label, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
             const SizedBox(height: 6),
             child,
           ],

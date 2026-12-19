@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/pour_loading_indicator.dart';
 import '../../../core/widgets/ux_helpers.dart';
@@ -46,8 +45,6 @@ class DevicesScreen extends ConsumerWidget {
       floatingActionButton: canManage
           ? FloatingActionButton.extended(
               onPressed: () => _addDevice(context),
-              backgroundColor: AppColors.primaryDark,
-              foregroundColor: Colors.white,
               icon: const Icon(Icons.add),
               label: const Text('Add device'),
             )
@@ -82,7 +79,7 @@ class DevicesScreen extends ConsumerWidget {
                   offline: offline,
                 ),
                 const SizedBox(height: 20),
-                Text('Your devices', style: AppTextStyles.title),
+                Text('Your devices', style: PmText.subtitle),
                 const SizedBox(height: 12),
                 if (list.isEmpty)
                   Padding(
@@ -93,7 +90,7 @@ class DevicesScreen extends ConsumerWidget {
                         children: [
                           Text(
                             'No devices added yet.',
-                            style: AppTextStyles.body,
+                            style: PmText.body,
                           ),
                           if (canManage) ...[
                             const SizedBox(height: 12),
@@ -192,7 +189,7 @@ class _DeviceOverview extends StatelessWidget {
           child: _MetricTile(
             label: 'Total',
             value: '$total',
-            color: AppColors.info,
+            color: context.pm.info,
           ),
         ),
         const SizedBox(width: 10),
@@ -200,7 +197,7 @@ class _DeviceOverview extends StatelessWidget {
           child: _MetricTile(
             label: 'Online',
             value: '$online',
-            color: AppColors.success,
+            color: context.pm.success,
           ),
         ),
         const SizedBox(width: 10),
@@ -208,7 +205,7 @@ class _DeviceOverview extends StatelessWidget {
           child: _MetricTile(
             label: 'Offline',
             value: '$offline',
-            color: offline > 0 ? AppColors.error : AppColors.textMuted,
+            color: offline > 0 ? context.pm.danger : context.pm.inkMuted,
           ),
         ),
       ],
@@ -232,9 +229,9 @@ class _MetricTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.pm.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.pm.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,7 +245,7 @@ class _MetricTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(label, style: AppTextStyles.caption),
+          Text(label, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
         ],
       ),
     );
@@ -282,16 +279,16 @@ class _DeviceCard extends ConsumerWidget {
     final online = DevicesScreen._isOnline(data);
     final batteryPct = ((batteryV - 3.0) / 0.7).clamp(0.0, 1.0);
     final batteryColor = batteryPct > 0.4
-        ? AppColors.success
+        ? context.pm.success
         : batteryPct > 0.15
-        ? AppColors.warning
-        : AppColors.error;
+        ? context.pm.actionStrong
+        : context.pm.danger;
     final lastSeenLabel = _relativeTime(data['lastSeenAt'] as String?);
     final pillColor = bluetooth
-        ? AppColors.info
+        ? context.pm.info
         : online
-        ? AppColors.success
-        : AppColors.error;
+        ? context.pm.success
+        : context.pm.danger;
 
     return Card(
       child: Padding(
@@ -304,8 +301,8 @@ class _DeviceCard extends ConsumerWidget {
                 CircleAvatar(
                   radius: 20,
                   backgroundColor: bluetooth || online
-                      ? AppColors.primaryLight
-                      : AppColors.surfaceMuted,
+                      ? context.pm.actionTint
+                      : context.pm.surfaceSunken,
                   child: Icon(
                     bluetooth
                         ? Icons.scale_outlined
@@ -313,8 +310,8 @@ class _DeviceCard extends ConsumerWidget {
                         ? Icons.sensors
                         : Icons.sensors_off,
                     color: bluetooth || online
-                        ? AppColors.primaryDark
-                        : AppColors.textMuted,
+                        ? context.pm.actionStrong
+                        : context.pm.inkMuted,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -324,7 +321,7 @@ class _DeviceCard extends ConsumerWidget {
                     children: [
                       Text(
                         name,
-                        style: AppTextStyles.title,
+                        style: PmText.subtitle,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -341,7 +338,7 @@ class _DeviceCard extends ConsumerWidget {
                             if (venueName != null && venueName.isNotEmpty)
                               venueName,
                           ].join(' · '),
-                          style: AppTextStyles.caption,
+                          style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                         ),
                       const SizedBox(height: 6),
                       _StatusPill(
@@ -456,7 +453,7 @@ class _DeviceCard extends ConsumerWidget {
                     child: _InfoTile(
                       label: 'Last seen',
                       value: lastSeenLabel,
-                      color: online ? AppColors.success : AppColors.textMuted,
+                      color: online ? context.pm.success : context.pm.inkMuted,
                     ),
                   ),
                 ],
@@ -509,7 +506,7 @@ class _StatusPill extends StatelessWidget {
         color: color.withAlpha(22),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(label, style: AppTextStyles.tag.copyWith(color: color)),
+      child: Text(label, style: PmText.overline.copyWith(color: color)),
     );
   }
 }
@@ -530,17 +527,17 @@ class _InfoTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
+        color: context.pm.surfaceSunken,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppTextStyles.caption),
+          Text(label, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
           const SizedBox(height: 4),
           Text(
             value,
-            style: AppTextStyles.body.copyWith(
+            style: PmText.body.copyWith(
               fontWeight: FontWeight.w700,
               color: color,
             ),
@@ -567,12 +564,12 @@ class _ContextCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.primaryLight,
+        color: context.pm.actionTint,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.primaryDark),
+          Icon(icon, color: context.pm.actionStrong),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -580,15 +577,15 @@ class _ContextCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: AppTextStyles.body.copyWith(
+                  style: PmText.body.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                Text(subtitle, style: AppTextStyles.caption),
+                Text(subtitle, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.primaryDark),
+          Icon(Icons.chevron_right, color: context.pm.actionStrong),
         ],
       ),
     );

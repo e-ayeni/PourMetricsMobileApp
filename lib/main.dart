@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'core/config/firebase_config.dart';
 import 'core/db/app_database.dart';
 import 'core/router/app_router.dart';
+import 'core/providers/theme_mode_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'core/notifications/notification_controller.dart';
 import 'core/notifications/notification_service.dart';
@@ -68,9 +69,7 @@ class _PourMetricsAppState extends ConsumerState<PourMetricsApp> {
           SessionGuard(child: child ?? const SizedBox.shrink()),
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      // Dark is built and switched on once every screen reads colours from
-      // the theme (context.pm) rather than the legacy AppColors constants.
-      themeMode: ThemeMode.light,
+      themeMode: ref.watch(themeModeProvider),
       routerConfig: router,
       debugShowCheckedModeBanner: false,
     );

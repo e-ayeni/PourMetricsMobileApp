@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -43,7 +42,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             content: const Text(
               'Sign-in failed. Check your email, password, and connection.',
             ),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.pm.danger,
           ),
         );
       }
@@ -69,7 +68,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Center(
                     child: Text(
                       'Bar inventory & pour tracking',
-                      style: AppTextStyles.caption,
+                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                     ),
                   ),
                   const SizedBox(height: 48),
@@ -113,15 +112,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ElevatedButton(
                     onPressed: isLoading ? null : _submit,
                     child: isLoading
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 22,
                             width: 22,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.5,
-                              color: Colors.white,
+                              color: context.pm.onAction,
                             ),
                           )
-                        : const Text('Sign In'),
+                        : const Text('Sign in'),
                   ),
                 ],
               ),

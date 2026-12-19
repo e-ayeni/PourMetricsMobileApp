@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/constants/app_colors.dart';
 import '../../core/widgets/ux_helpers.dart';
 import 'lefu_scale_controller.dart';
 
@@ -14,10 +14,10 @@ class ScaleConnectionControls extends ConsumerWidget {
     if (compact && scale.connected) {
       return Row(
         children: [
-          const Icon(
+          Icon(
             Icons.bluetooth_connected,
             size: 18,
-            color: AppColors.success,
+            color: context.pm.success,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -41,10 +41,10 @@ class ScaleConnectionControls extends ConsumerWidget {
         if (scale.connected) ...[
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.bluetooth_connected,
                 size: 20,
-                color: AppColors.success,
+                color: context.pm.success,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -93,9 +93,9 @@ class ScaleConnectionControls extends ConsumerWidget {
             (device) => Card(
               margin: const EdgeInsets.only(top: 8),
               child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.bluetooth,
-                  color: AppColors.primaryDark,
+                  color: context.pm.actionStrong,
                 ),
                 title: Text(device.name),
                 subtitle: const Text('Tap to connect'),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/widgets/error_view.dart';
@@ -64,17 +63,17 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
       if (!mounted) return;
       ref.invalidate(alertConfigProvider);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
             content: Text('Alert settings saved'),
-            backgroundColor: AppColors.success),
+            backgroundColor: context.pm.success),
       );
       Navigator.of(context).pop();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
             content: Text('Failed to save'),
-            backgroundColor: AppColors.error),
+            backgroundColor: context.pm.danger),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -92,14 +91,14 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
           TextButton(
             onPressed: _saving ? null : _save,
             child: _saving
-                ? const SizedBox(
+                ? SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: AppColors.primaryDark))
-                : const Text('Save',
+                        strokeWidth: 2, color: context.pm.actionStrong))
+                : Text('Save',
                     style: TextStyle(
-                        color: AppColors.primaryDark,
+                        color: context.pm.actionStrong,
                         fontWeight: FontWeight.w700)),
           ),
         ],
@@ -121,10 +120,10 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                   value: _enabled ?? true,
                   onChanged: (v) => setState(() => _enabled = v),
                   title: Text('Alerts enabled',
-                      style: AppTextStyles.title),
+                      style: PmText.subtitle),
                   subtitle: Text('Turn off to silence all alerts',
-                      style: AppTextStyles.caption),
-                  activeColor: AppColors.primaryDark,
+                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+                  activeColor: context.pm.actionStrong,
                 ),
               ),
 
@@ -140,15 +139,15 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                       children: [
                         Text(
                           '${_oversizeMl?.round() ?? 50} ml',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 28,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.primaryDark),
+                              color: context.pm.actionStrong),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           'triggers an alert',
-                          style: AppTextStyles.caption,
+                          style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                         ),
                       ],
                     ),
@@ -157,7 +156,7 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                       min: 20,
                       max: 120,
                       divisions: 20,
-                      activeColor: AppColors.primaryDark,
+                      activeColor: context.pm.actionStrong,
                       onChanged: (_enabled ?? true)
                           ? (v) => setState(() => _oversizeMl = v)
                           : null,
@@ -165,8 +164,8 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('20 ml', style: AppTextStyles.caption),
-                        Text('120 ml', style: AppTextStyles.caption),
+                        Text('20 ml', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
+                        Text('120 ml', style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                       ],
                     ),
                   ],
@@ -198,15 +197,15 @@ class _AlertConfigScreenState extends ConsumerState<AlertConfigScreen> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Icon(Icons.info_outline,
-                            size: 14, color: AppColors.textMuted),
+                        Icon(Icons.info_outline,
+                            size: 14, color: context.pm.inkMuted),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             'Pours between ${_formatTime(_afterHoursStart ?? const TimeOfDay(hour: 23, minute: 0))} '
                             'and ${_formatTime(_afterHoursEnd ?? const TimeOfDay(hour: 6, minute: 0))} '
                             'will be flagged.',
-                            style: AppTextStyles.caption,
+                            style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                           ),
                         ),
                       ],
@@ -237,7 +236,7 @@ class _Section extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: AppTextStyles.title),
+              Text(title, style: PmText.subtitle),
               const SizedBox(height: 14),
               child,
             ],
@@ -270,7 +269,7 @@ class _TimePicker extends StatelessWidget {
                     data: Theme.of(context).copyWith(
                       colorScheme: Theme.of(context)
                           .colorScheme
-                          .copyWith(primary: AppColors.primaryDark),
+                          .copyWith(primary: context.pm.actionStrong),
                     ),
                     child: child!,
                   ),
@@ -282,7 +281,7 @@ class _TimePicker extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: enabled ? AppColors.primaryLight : AppColors.border,
+            color: enabled ? context.pm.actionTint : context.pm.border,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
@@ -290,15 +289,15 @@ class _TimePicker extends StatelessWidget {
               Icon(Icons.access_time,
                   size: 18,
                   color: enabled
-                      ? AppColors.primaryDark
-                      : AppColors.textMuted),
+                      ? context.pm.actionStrong
+                      : context.pm.inkMuted),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(label,
-                    style: AppTextStyles.body.copyWith(
+                    style: PmText.body.copyWith(
                         color: enabled
-                            ? AppColors.primaryDark
-                            : AppColors.textMuted)),
+                            ? context.pm.actionStrong
+                            : context.pm.inkMuted)),
               ),
               Text(
                 time.format(context),
@@ -306,8 +305,8 @@ class _TimePicker extends StatelessWidget {
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: enabled
-                      ? AppColors.primaryDark
-                      : AppColors.textMuted,
+                      ? context.pm.actionStrong
+                      : context.pm.inkMuted,
                 ),
               ),
             ],

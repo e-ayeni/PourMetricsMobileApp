@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter/services.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 
 class DeviceSetupScreen extends StatelessWidget {
   const DeviceSetupScreen({super.key});
@@ -19,25 +18,25 @@ class DeviceSetupScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.primaryLight,
+              color: context.pm.actionTint,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.primary.withAlpha(60)),
+              border: Border.all(color: context.pm.action.withAlpha(60)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.sensors, color: AppColors.primaryDark, size: 28),
+                Icon(Icons.sensors, color: context.pm.actionStrong, size: 28),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Coaster claimed — almost there',
-                          style: AppTextStyles.title),
+                          style: PmText.subtitle),
                       const SizedBox(height: 4),
                       Text(
                         'Now connect the coaster to your venue Wi-Fi. The LED '
                         'will pulse blue while it waits to be configured.',
-                        style: AppTextStyles.caption,
+                        style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                       ),
                     ],
                   ),
@@ -100,22 +99,22 @@ class DeviceSetupScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.pm.surface,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: context.pm.border),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.info_outline,
-                    size: 16, color: AppColors.textMuted),
+                Icon(Icons.info_outline,
+                    size: 16, color: context.pm.inkMuted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'To re-configure a coaster (e.g. after a Wi-Fi change), '
                     'hold the BOOT button for 3 seconds while powering on. '
                     'This clears the saved credentials and restarts provisioning.',
-                    style: AppTextStyles.caption,
+                    style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                   ),
                 ),
               ],
@@ -171,10 +170,10 @@ class _Step extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 16,
-                backgroundColor: AppColors.primaryDark,
+                backgroundColor: context.pm.surfaceInverse,
                 child: Text('$number',
-                    style: const TextStyle(
-                        color: Colors.white,
+                    style: TextStyle(
+                        color: context.pm.onInverse,
                         fontWeight: FontWeight.w700,
                         fontSize: 13)),
               ),
@@ -183,7 +182,7 @@ class _Step extends StatelessWidget {
                   child: Container(
                       width: 2,
                       margin: const EdgeInsets.symmetric(vertical: 4),
-                      color: AppColors.border),
+                      color: context.pm.border),
                 ),
             ],
           ),
@@ -197,15 +196,15 @@ class _Step extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(icon, size: 18, color: AppColors.primaryDark),
+                      Icon(icon, size: 18, color: context.pm.actionStrong),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(title, style: AppTextStyles.title),
+                        child: Text(title, style: PmText.subtitle),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(body, style: AppTextStyles.caption),
+                  Text(body, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                   if (highlight != null) ...[
                     const SizedBox(height: 10),
                     GestureDetector(
@@ -214,21 +213,21 @@ class _Step extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
-                          color: AppColors.surface,
+                          color: context.pm.surface,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: context.pm.border),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(highlight!,
-                                style: AppTextStyles.mono.copyWith(
-                                    color: AppColors.primaryDark,
+                                style: PmText.metricSm.copyWith(
+                                    color: context.pm.actionStrong,
                                     fontWeight: FontWeight.w700)),
                             if (onHighlightTap != null) ...[
                               const SizedBox(width: 8),
-                              const Icon(Icons.copy,
-                                  size: 14, color: AppColors.textMuted),
+                              Icon(Icons.copy,
+                                  size: 14, color: context.pm.inkMuted),
                             ],
                           ],
                         ),
@@ -237,7 +236,7 @@ class _Step extends StatelessWidget {
                     if (highlightNote != null) ...[
                       const SizedBox(height: 4),
                       Text(highlightNote!,
-                          style: AppTextStyles.caption.copyWith(
+                          style: PmText.bodySm.copyWith(color: context.pm.inkMuted).copyWith(
                               fontStyle: FontStyle.italic)),
                     ],
                   ],

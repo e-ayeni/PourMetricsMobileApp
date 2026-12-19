@@ -6,10 +6,9 @@ import '../../catalogue/data/catalogue_repository.dart';
 import '../../catalogue/presentation/catalogue_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/providers/dio_provider.dart';
 import '../../../core/widgets/ux_helpers.dart';
 import '../providers/inventory_provider.dart';
@@ -466,7 +465,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      SnackBar(content: Text(message), backgroundColor: context.pm.danger),
     );
   }
 
@@ -553,7 +552,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   Widget _buildSetupChoice() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Before you start', style: AppTextStyles.heading),
+      Text('Before you start', style: PmText.headline),
       const SizedBox(height: 12),
       const Text(
         'Have an empty, dry bottle and a full bottle of the same size ready, with the same cap or pourer.',
@@ -565,7 +564,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Product details', style: AppTextStyles.heading),
+        Text('Product details', style: PmText.headline),
         const SizedBox(height: 20),
         Row(
           children: [
@@ -589,9 +588,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             const SizedBox(width: 8),
             IconButton.filled(
               style: IconButton.styleFrom(
-                backgroundColor: AppColors.primaryDark,
+                backgroundColor: context.pm.action,
+                foregroundColor: context.pm.onAction,
               ),
-              icon: const Icon(Icons.camera_alt, color: Colors.white),
+              icon: const Icon(Icons.barcode_reader),
               onPressed: _submitting || widget.catalogueProductId != null
                   ? null
                   : _scanBarcode,
@@ -651,7 +651,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Pricing and serving size', style: AppTextStyles.heading),
+        Text('Pricing and serving size', style: PmText.headline),
         const SizedBox(height: 16),
         _Field(
           label: 'Standard shot (ml)',
@@ -729,7 +729,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   Widget _buildBottleStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Calibrate bottle on scale', style: AppTextStyles.heading),
+      Text('Calibrate bottle on scale', style: PmText.headline),
       const SizedBox(height: 12),
       if (!_manualFallback) ...[
         ProductCalibrationPanel(capture: _capture, locked: _submitting),
@@ -789,28 +789,28 @@ class _StepHeader extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: context.pm.surface,
+        border: Border(bottom: BorderSide(color: context.pm.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             "Step ${step + 1} of ${labels.length}",
-            style: AppTextStyles.caption,
+            style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
           ),
           const SizedBox(height: 4),
-          Text(labels[step], style: AppTextStyles.title),
+          Text(labels[step], style: PmText.subtitle),
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: LinearProgressIndicator(
               value: (step + 1) / labels.length,
               minHeight: 8,
-              backgroundColor: AppColors.border,
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.primary,
+              backgroundColor: context.pm.border,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                context.pm.action,
               ),
             ),
           ),
@@ -845,9 +845,9 @@ class _FooterActions extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: context.pm.surface,
+        border: Border(top: BorderSide(color: context.pm.border)),
       ),
       child: Row(
         children: [
@@ -865,12 +865,12 @@ class _FooterActions extends StatelessWidget {
                   ? null
                   : (isFinalStep ? onSave : onNext),
               child: isSaving
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: context.pm.onAction,
                       ),
                     )
                   : Text(isFinalStep ? 'Save product' : 'Continue'),
@@ -893,16 +893,16 @@ class _SummaryCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
+        color: context.pm.surfaceSunken,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: AppTextStyles.title),
+          Text(title, style: PmText.subtitle),
           const SizedBox(height: 10),
           for (final line in lines) ...[
-            Text(line, style: AppTextStyles.caption),
+            Text(line, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
             const SizedBox(height: 4),
           ],
         ],
@@ -933,7 +933,7 @@ class _Field extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppTextStyles.label),
+          Text(label, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
           const SizedBox(height: 6),
           TextFormField(
             key: ValueKey(label),

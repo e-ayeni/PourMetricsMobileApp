@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/providers/theme_mode_provider.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/ux_helpers.dart';
 import '../../../core/models/user_profile.dart';
@@ -40,46 +40,50 @@ class _ProfileBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isAdmin = ref.watch(authProvider).valueOrNull?.role == 'Admin';
 
+    final c = context.pm;
+    final mode = ref.watch(themeModeProvider);
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(
+          PmSpace.s4, PmSpace.s2, PmSpace.s4, PmSpace.s8),
       children: [
-        Center(
-          child: CircleAvatar(
-            radius: 44,
-            backgroundColor: AppColors.primaryLight,
+        Row(children: [
+          CircleAvatar(
+            radius: 28,
+            backgroundColor: c.surfaceInverse,
             child: Text(
               profile.displayName.isNotEmpty
                   ? profile.displayName[0].toUpperCase()
                   : '?',
-              style: const TextStyle(
-                  fontSize: 36,
-                  color: AppColors.primaryDark,
-                  fontWeight: FontWeight.w700),
+              style: PmText.title.copyWith(color: c.onInverse),
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        Center(
-          child: Text(profile.displayName, style: AppTextStyles.heading),
-        ),
-        const SizedBox(height: 4),
-        Center(
-          child: Chip(
-            label: Text(profile.role),
-            avatar: const Icon(Icons.badge,
-                size: 16, color: AppColors.primaryDark),
+          const SizedBox(width: PmSpace.s3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(profile.displayName, style: PmText.headline),
+                const SizedBox(height: PmSpace.s1),
+                PmStatusChip(
+                  label: profile.role,
+                  icon: Icons.badge_outlined,
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 32),
-
-        _InfoTile(
-            icon: Icons.email_outlined, label: 'Email', value: profile.email),
-        _InfoTile(
-            icon: Icons.person_outlined, label: 'Role', value: profile.role),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => showDetailsDialog(
+        ]),
+        const SizedBox(height: PmSpace.s6),
+        const PmSectionHeader('Account'),
+        PmListGroup(children: [
+          PmListRow(
+            leading: Icon(Icons.email_outlined, color: c.inkMuted),
+            title: profile.email,
+            subtitle: 'Email',
+          ),
+          PmListRow(
+            leading: Icon(Icons.info_outline, color: c.inkMuted),
+            title: 'Account details',
+            onTap: () => showDetailsDialog(
               context,
               title: 'Account details',
               details: [
@@ -88,47 +92,62 @@ class _ProfileBody extends ConsumerWidget {
                 ('User ID', profile.id),
               ],
             ),
-            icon: const Icon(Icons.info_outline, size: 18),
-            label: const Text('Account details'),
           ),
+        ]),
+        const SizedBox(height: PmSpace.s4),
+        const PmSectionHeader('Appearance'),
+        SegmentedButton<ThemeMode>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+                value: ThemeMode.system,
+                icon: Icon(Icons.phone_iphone),
+                label: Text('Follow phone')),
+            ButtonSegment(
+                value: ThemeMode.light,
+                icon: Icon(Icons.light_mode_outlined),
+                label: Text('Light')),
+            ButtonSegment(
+                value: ThemeMode.dark,
+                icon: Icon(Icons.dark_mode_outlined),
+                label: Text('Dark')),
+          ],
+          selected: {mode},
+          onSelectionChanged: (v) =>
+              ref.read(themeModeProvider.notifier).set(v.first),
         ),
-
-        // ── Admin tools ───────────────────────────────────────────────────
         if (isAdmin) ...[
-          const SizedBox(height: 28),
-          Text('Administration', style: AppTextStyles.title),
-          const SizedBox(height: 12),
-          _AdminTile(
-            icon: Icons.sensors,
-            label: 'Smart Coasters',
-            subtitle: 'Device health & battery',
-            onTap: () => context.push('/devices'),
-          ),
-          _AdminTile(
-            icon: Icons.people_outline,
-            label: 'Team',
-            subtitle: 'Invite & manage users',
-            onTap: () => context.push('/users'),
-          ),
-          _AdminTile(
-            icon: Icons.notifications_none_outlined,
-            label: 'Alert Settings',
-            subtitle: 'Thresholds & after-hours window',
-            onTap: () => context.push('/alerts/config'),
-          ),
+          const SizedBox(height: PmSpace.s4),
+          const PmSectionHeader('Administration'),
+          PmListGroup(children: [
+            PmListRow(
+              leading: Icon(Icons.sensors, color: c.inkMuted),
+              title: 'Devices',
+              subtitle: 'Scales and coasters, battery and signal',
+              onTap: () => context.push('/devices'),
+            ),
+            PmListRow(
+              leading: Icon(Icons.people_outline, color: c.inkMuted),
+              title: 'Team',
+              subtitle: 'Invite and manage staff',
+              onTap: () => context.push('/users'),
+            ),
+            PmListRow(
+              leading: Icon(Icons.notifications_none_outlined,
+                  color: c.inkMuted),
+              title: 'Alert settings',
+              subtitle: 'Thresholds and after-hours window',
+              onTap: () => context.push('/alerts/config'),
+            ),
+          ]),
         ],
-
-        const SizedBox(height: 32),
-        const Divider(),
-        const SizedBox(height: 16),
-
+        const SizedBox(height: PmSpace.s8),
         OutlinedButton.icon(
-          icon: const Icon(Icons.logout, color: AppColors.error),
-          label: const Text('Sign Out',
-              style: TextStyle(color: AppColors.error)),
+          icon: Icon(Icons.logout, color: c.danger),
+          label: Text('Sign out', style: TextStyle(color: c.danger)),
           style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: AppColors.error),
-            minimumSize: const Size(double.infinity, 52),
+            side: BorderSide(color: c.danger),
+            minimumSize: const Size.fromHeight(PmSize.control),
           ),
           onPressed: () => _confirmLogout(context, ref),
         ),
@@ -140,7 +159,7 @@ class _ProfileBody extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Sign Out'),
+        title: const Text('Sign out?'),
         content: const Text('Are you sure you want to sign out?'),
         actions: [
           TextButton(
@@ -148,8 +167,8 @@ class _ProfileBody extends ConsumerWidget {
               child: const Text('Cancel')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Sign Out',
-                  style: TextStyle(color: AppColors.error))),
+              child: Text('Sign out',
+                  style: TextStyle(color: context.pm.danger))),
         ],
       ),
     );
@@ -157,73 +176,4 @@ class _ProfileBody extends ConsumerWidget {
       await ref.read(authProvider.notifier).logout();
     }
   }
-}
-
-class _InfoTile extends StatelessWidget {
-  const _InfoTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: AppColors.primaryDark, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: AppTextStyles.label),
-                Text(value, style: AppTextStyles.body),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AdminTile extends StatelessWidget {
-  const _AdminTile({
-    required this.icon,
-    required this.label,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        child: ListTile(
-          leading: CircleAvatar(
-            backgroundColor: AppColors.primaryLight,
-            child: Icon(icon, color: AppColors.primaryDark, size: 20),
-          ),
-          title: Text(label, style: AppTextStyles.body),
-          subtitle: Text(subtitle, style: AppTextStyles.caption),
-          trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
-          onTap: onTap,
-        ),
-      );
 }

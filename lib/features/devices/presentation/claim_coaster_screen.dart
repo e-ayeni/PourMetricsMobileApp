@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/utils/beep_player.dart';
 import '../../inventory/providers/inventory_provider.dart';
 import '../providers/claim_provider.dart';
@@ -140,16 +139,16 @@ class _ClaimCoasterScreenState extends ConsumerState<ClaimCoasterScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.check_circle,
-                  color: AppColors.success, size: 48),
+              Icon(Icons.check_circle,
+                  color: context.pm.success, size: 48),
               const SizedBox(height: 12),
-              Text('Coaster claimed', style: AppTextStyles.title),
+              Text('Coaster claimed', style: PmText.subtitle),
               const SizedBox(height: 8),
               Text(
                 venueName == null
                     ? 'Now connect it to Wi-Fi to bring it online.'
                     : 'Assigned to $venueName. Now connect it to Wi-Fi to bring it online.',
-                style: AppTextStyles.caption,
+                style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
               ),
               if (venues.length > 1) ...[
                 const SizedBox(height: 12),
@@ -195,7 +194,7 @@ class _ClaimCoasterScreenState extends ConsumerState<ClaimCoasterScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('Choose a venue', style: AppTextStyles.title),
+              child: Text('Choose a venue', style: PmText.subtitle),
             ),
             ...venues.map((v) => ListTile(
                   leading: const Icon(Icons.store_outlined),
@@ -326,7 +325,7 @@ class _ClaimCoasterScreenState extends ConsumerState<ClaimCoasterScreen> {
               width: 240,
               height: 240,
               decoration: BoxDecoration(
-                border: Border.all(color: AppColors.primary, width: 2.5),
+                border: Border.all(color: context.pm.action, width: 2.5),
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
@@ -372,9 +371,9 @@ class _ClaimCoasterScreenState extends ConsumerState<ClaimCoasterScreen> {
                   ),
                 TextButton.icon(
                   onPressed: _enterManually,
-                  icon: const Icon(Icons.keyboard, color: AppColors.primary),
-                  label: const Text('Enter ID manually',
-                      style: TextStyle(color: AppColors.primary)),
+                  icon: Icon(Icons.keyboard, color: context.pm.action),
+                  label: Text('Enter ID manually',
+                      style: TextStyle(color: context.pm.action)),
                 ),
               ],
             ),

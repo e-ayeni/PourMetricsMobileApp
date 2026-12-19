@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_text_styles.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../devices/providers/devices_provider.dart';
 import '../../inventory/providers/inventory_provider.dart';
@@ -62,11 +61,11 @@ class DashboardScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
-                Text('What needs attention?', style: AppTextStyles.heading),
+                Text('What needs attention?', style: PmText.headline),
                 SizedBox(height: 8),
                 Text(
                   'Start with the tasks that need action now, then review today\'s numbers below.',
-                  style: AppTextStyles.caption,
+                  style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
                 ),
                 const SizedBox(height: 16),
                 _AttentionCard(
@@ -76,7 +75,7 @@ class DashboardScreen extends ConsumerWidget {
                       : 'Check device power, Wi-Fi, and placement.',
                   icon: Icons.sensors_off,
                   color:
-                      offlineCount == 0 ? AppColors.success : AppColors.error,
+                      offlineCount == 0 ? context.pm.success : context.pm.danger,
                   onTap: () => context.go('/devices'),
                 ),
                 const SizedBox(height: 10),
@@ -86,7 +85,7 @@ class DashboardScreen extends ConsumerWidget {
                       ? 'No bottles are close to empty right now.'
                       : 'Review low-stock bottles and replace them before service slips.',
                   icon: Icons.warning_amber_rounded,
-                  color: lowCount == 0 ? AppColors.success : AppColors.warning,
+                  color: lowCount == 0 ? context.pm.success : context.pm.actionStrong,
                   onTap: () => context.go('/inventory'),
                 ),
                 const SizedBox(height: 10),
@@ -97,7 +96,7 @@ class DashboardScreen extends ConsumerWidget {
                       : 'Bring these back into live tracking or retire them.',
                   icon: Icons.inventory_2_outlined,
                   color:
-                      unassignedCount == 0 ? AppColors.success : AppColors.info,
+                      unassignedCount == 0 ? context.pm.success : context.pm.info,
                   onTap: () => context.go('/inventory'),
                 ),
                 const SizedBox(height: 10),
@@ -108,12 +107,12 @@ class DashboardScreen extends ConsumerWidget {
                       : 'Open alerts to review unusual pours and device issues.',
                   icon: Icons.notifications_active_outlined,
                   color: summary.activeAlerts == 0
-                      ? AppColors.success
-                      : AppColors.error,
+                      ? context.pm.success
+                      : context.pm.danger,
                   onTap: () => context.push('/alerts'),
                 ),
                 SizedBox(height: 24),
-                Text('Quick actions', style: AppTextStyles.title),
+                Text('Quick actions', style: PmText.subtitle),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -156,7 +155,7 @@ class DashboardScreen extends ConsumerWidget {
                   ],
                 ),
                 SizedBox(height: 24),
-                Text('Today\'s performance', style: AppTextStyles.title),
+                Text('Today\'s performance', style: PmText.subtitle),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -164,7 +163,7 @@ class DashboardScreen extends ConsumerWidget {
                       child: _MetricTile(
                         label: 'Revenue',
                         value: currency.format(summary.totalRevenue),
-                        color: AppColors.success,
+                        color: context.pm.success,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -172,7 +171,7 @@ class DashboardScreen extends ConsumerWidget {
                       child: _MetricTile(
                         label: 'Shots',
                         value: summary.activePours.toString(),
-                        color: AppColors.primaryDark,
+                        color: context.pm.actionStrong,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -181,7 +180,7 @@ class DashboardScreen extends ConsumerWidget {
                         label: 'Avg pour',
                         value:
                             '${summary.averageVolumeMl.toStringAsFixed(0)} ml',
-                        color: AppColors.info,
+                        color: context.pm.info,
                       ),
                     ),
                   ],
@@ -190,7 +189,7 @@ class DashboardScreen extends ConsumerWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Recent activity', style: AppTextStyles.title),
+                    Text('Recent activity', style: PmText.subtitle),
                     TextButton(
                       onPressed: () => context.push('/pours'),
                       child: const Text('See all'),
@@ -203,7 +202,7 @@ class DashboardScreen extends ConsumerWidget {
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text('No pours yet today',
-                          style: AppTextStyles.caption),
+                          style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                     ),
                   )
                 else
@@ -212,7 +211,7 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                 if (summary.topProducts.isNotEmpty) ...[
                   SizedBox(height: 24),
-                  Text('Top products today', style: AppTextStyles.title),
+                  Text('Top products today', style: PmText.subtitle),
                   const SizedBox(height: 12),
                   ...summary.topProducts.take(4).map(
                         (product) => _TopProductTile(product: product),
@@ -265,7 +264,7 @@ class _AttentionCard extends StatelessWidget {
       child: Ink(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.pm.surface,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
@@ -280,14 +279,14 @@ class _AttentionCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: AppTextStyles.body
+                      style: PmText.body
                           .copyWith(fontWeight: FontWeight.w700)),
                   SizedBox(height: 4),
-                  Text(subtitle, style: AppTextStyles.caption),
+                  Text(subtitle, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, color: AppColors.textMuted),
+            Icon(Icons.chevron_right, color: context.pm.inkMuted),
           ],
         ),
       ),
@@ -316,16 +315,16 @@ class _QuickAction extends StatelessWidget {
         child: Ink(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.pm.surface,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: AppColors.primaryDark),
+              Icon(icon, color: context.pm.actionStrong),
               SizedBox(height: 10),
-              Text(label, style: AppTextStyles.body, maxLines: 2),
+              Text(label, style: PmText.body, maxLines: 2),
             ],
           ),
         ),
@@ -347,7 +346,7 @@ class _MetricTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.pm.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -361,7 +360,7 @@ class _MetricTile extends StatelessWidget {
                 fontSize: 16, fontWeight: FontWeight.w700, color: color),
           ),
           SizedBox(height: 4),
-          Text(label, style: AppTextStyles.caption),
+          Text(label, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
         ],
       ),
     );
@@ -384,15 +383,15 @@ class _ActivityTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.pm.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          const CircleAvatar(
-            backgroundColor: AppColors.primaryLight,
+          CircleAvatar(
+            backgroundColor: context.pm.actionTint,
             child:
-                Icon(Icons.local_drink_outlined, color: AppColors.primaryDark),
+                Icon(Icons.local_drink_outlined, color: context.pm.actionStrong),
           ),
           SizedBox(width: 12),
           Expanded(
@@ -400,14 +399,14 @@ class _ActivityTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(name,
-                    style: AppTextStyles.body
+                    style: PmText.body
                         .copyWith(fontWeight: FontWeight.w700)),
                 Text('$venue · ${volume.toStringAsFixed(0)} ml',
-                    style: AppTextStyles.caption),
+                    style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
               ],
             ),
           ),
-          Text(_relativeTime(time), style: AppTextStyles.caption),
+          Text(_relativeTime(time), style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
         ],
       ),
     );
@@ -437,7 +436,7 @@ class _TopProductTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.pm.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -447,14 +446,14 @@ class _TopProductTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(product.name,
-                    style: AppTextStyles.body
+                    style: PmText.body
                         .copyWith(fontWeight: FontWeight.w700)),
                 Text('${product.pourCount} shots today',
-                    style: AppTextStyles.caption),
+                    style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
               ],
             ),
           ),
-          Text(revenue.format(product.revenue), style: AppTextStyles.amount),
+          Text(revenue.format(product.revenue), style: PmText.metricSm),
         ],
       ),
     );
