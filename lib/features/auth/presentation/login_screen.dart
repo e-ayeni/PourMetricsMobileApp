@@ -33,39 +33,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isLoading = ref.watch(authProvider).isLoading;
-
-    ref.listen(authProvider, (_, next) {
-      if (next.hasError) {
-        showPmSnack(context, 'Sign-in failed. Check your email, password, and connection.', tone: PmTone.danger);
-      }
-    });
+    final auth = ref.watch(authProvider);
+    final isLoading = auth.isLoading;
+    final dark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
+            padding: const EdgeInsets.symmetric(horizontal: PmSpace.s6),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: SvgPicture.asset(
-                      'assets/logos/lockup-horizontal-light.svg',
-                      height: 64,
+                  Row(children: [
+                    SvgPicture.asset(
+                      dark
+                          ? 'assets/logos/primary-mark-dark.svg'
+                          : 'assets/logos/primary-mark-light.svg',
+                      height: 48,
+                      semanticsLabel: 'PourMetrics',
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: Text(
-                      'Bar inventory & pour tracking',
-                      style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
+                    const SizedBox(width: PmSpace.s2),
+                    SvgPicture.asset(
+                      dark
+                          ? 'assets/logos/wordmark-cream.svg'
+                          : 'assets/logos/wordmark-ink.svg',
+                      height: 28,
+                      excludeFromSemantics: true,
                     ),
+                  ]),
+                  const SizedBox(height: PmSpace.s8),
+                  Text('Welcome back', style: PmText.displayLg),
+                  const SizedBox(height: PmSpace.s1),
+                  Text(
+                    'Bar stock, counted by weight.',
+                    style: PmText.body.copyWith(color: context.pm.inkMuted),
                   ),
-                  const SizedBox(height: 48),
-
+                  const SizedBox(height: PmSpace.s8),
+                  if (auth.hasError)
+                    const PmBanner(
+                      tone: PmTone.danger,
+                      title: 'Could not sign you in',
+                      message:
+                          'Check your email and password. If they are right, check your connection and try again.',
+                    ),
                   TextFormField(
                     controller: _emailCtrl,
                     decoration: const InputDecoration(
@@ -74,12 +87,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
                     validator: (v) => (v == null || !v.contains('@'))
-                        ? 'Enter a valid email'
+                        ? 'Enter a full email address, like name@venue.com'
                         : null,
                   ),
                   const SizedBox(height: 16),
-
                   TextFormField(
                     controller: _passwordCtrl,
                     decoration: InputDecoration(
@@ -91,6 +104,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ? Icons.visibility_outlined
                               : Icons.visibility_off_outlined,
                         ),
+                        tooltip: _obscure ? 'Show password' : 'Hide password',
                         onPressed: () => setState(() => _obscure = !_obscure),
                       ),
                     ),
@@ -101,8 +115,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         (v == null || v.isEmpty) ? 'Enter your password' : null,
                   ),
                   const SizedBox(height: 32),
-
-                  ElevatedButton(
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(PmSize.controlLg)),
                     onPressed: isLoading ? null : _submit,
                     child: isLoading
                         ? SizedBox(

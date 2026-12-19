@@ -29,9 +29,10 @@ class DashboardScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Home'),
+        title: const Text('Live'),
         actions: [
           IconButton(
+            tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
             onPressed: () {
               ref.invalidate(dashboardProvider);
@@ -44,7 +45,8 @@ class DashboardScreen extends ConsumerWidget {
       body: summaryAsync.when(
         loading: () => Center(child: PourLoadingIndicator()),
         error: (e, _) => ErrorView(
-          message: 'Failed to load home screen',
+          message:
+              'Could not load live monitoring. Check your connection and try again.',
           onRetry: () => ref.invalidate(dashboardProvider),
         ),
         data: (summary) {
@@ -59,6 +61,43 @@ class DashboardScreen extends ConsumerWidget {
           final lowCount = bottles.where(BottleLevelRule.isLowBottle).length;
           final unassignedCount =
               bottles.where((bottle) => bottle['coasterName'] == null).length;
+          String plural(int n, String one, String many) =>
+              '$n ${n == 1 ? one : many}';
+          final attention = <Widget>[
+            if (summary.activeAlerts > 0)
+              _Attention(
+                title: plural(summary.activeAlerts, 'alert', 'alerts'),
+                subtitle: 'Unusual pours or device problems.',
+                icon: Icons.notifications_active_outlined,
+                tone: PmTone.danger,
+                onTap: () => context.push('/alerts'),
+              ),
+            if (offlineCount > 0)
+              _Attention(
+                title: '${plural(offlineCount, 'coaster', 'coasters')} offline',
+                subtitle: 'Check power and Wi-Fi.',
+                icon: Icons.sensors_off,
+                tone: PmTone.danger,
+                onTap: () => context.go('/devices'),
+              ),
+            if (lowCount > 0)
+              _Attention(
+                title: '${plural(lowCount, 'bottle', 'bottles')} running low',
+                subtitle: 'Replace them before service.',
+                icon: Icons.priority_high,
+                tone: PmTone.attention,
+                onTap: () => context.go('/inventory'),
+              ),
+            if (unassignedCount > 0)
+              _Attention(
+                title:
+                    '${plural(unassignedCount, 'bottle', 'bottles')} not on a coaster',
+                subtitle: 'Put them back on a coaster or retire them.',
+                icon: Icons.inventory_2_outlined,
+                tone: PmTone.info,
+                onTap: () => context.go('/inventory'),
+              ),
+          ];
 
           return RefreshIndicator(
             onRefresh: () async {
@@ -67,104 +106,22 @@ class DashboardScreen extends ConsumerWidget {
               ref.invalidate(bottlesListProvider);
             },
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              padding: const EdgeInsets.fromLTRB(
+                  PmSpace.s4, PmSpace.s2, PmSpace.s4, PmSpace.s8),
               children: [
-                Text('What needs attention?', style: PmText.headline),
-                SizedBox(height: 8),
-                Text(
-                  'Start with the tasks that need action now, then review today\'s numbers below.',
-                  style: PmText.bodySm.copyWith(color: context.pm.inkMuted),
-                ),
-                const SizedBox(height: 16),
-                _AttentionCard(
-                  title: '$offlineCount coasters offline',
-                  subtitle: offlineCount == 0
-                      ? 'All your coasters are online.'
-                      : 'Check device power, Wi-Fi, and placement.',
-                  icon: Icons.sensors_off,
-                  color:
-                      offlineCount == 0 ? context.pm.success : context.pm.danger,
-                  onTap: () => context.go('/devices'),
-                ),
-                const SizedBox(height: 10),
-                _AttentionCard(
-                  title: '$lowCount bottles running low',
-                  subtitle: lowCount == 0
-                      ? 'No bottles are close to empty right now.'
-                      : 'Review low-stock bottles and replace them before service slips.',
-                  icon: Icons.warning_amber_rounded,
-                  color: lowCount == 0 ? context.pm.success : context.pm.actionStrong,
-                  onTap: () => context.go('/inventory'),
-                ),
-                const SizedBox(height: 10),
-                _AttentionCard(
-                  title: '$unassignedCount bottles not on a coaster',
-                  subtitle: unassignedCount == 0
-                      ? 'Every tracked bottle is currently assigned.'
-                      : 'Bring these back into live tracking or retire them.',
-                  icon: Icons.inventory_2_outlined,
-                  color:
-                      unassignedCount == 0 ? context.pm.success : context.pm.info,
-                  onTap: () => context.go('/inventory'),
-                ),
-                const SizedBox(height: 10),
-                _AttentionCard(
-                  title: '${summary.activeAlerts} active alerts',
-                  subtitle: summary.activeAlerts == 0
-                      ? 'No active alerts at the moment.'
-                      : 'Open alerts to review unusual pours and device issues.',
-                  icon: Icons.notifications_active_outlined,
-                  color: summary.activeAlerts == 0
-                      ? context.pm.success
-                      : context.pm.danger,
-                  onTap: () => context.push('/alerts'),
-                ),
-                SizedBox(height: 24),
-                Text('Quick actions', style: PmText.subtitle),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _QuickAction(
-                        label: 'Add product',
-                        icon: Icons.inventory_2_outlined,
-                        onTap: () => context.push('/inventory/add-product'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _QuickAction(
-                        label: 'Receive stock',
-                        icon: Icons.add_box_outlined,
-                        onTap: () =>
-                            context.push('/inventory/receive-stock'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _QuickAction(
-                        label: 'Set up coaster',
-                        icon: Icons.add_circle_outline,
-                        onTap: () => context.push('/devices/setup'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _QuickAction(
-                        label: 'View alerts',
-                        icon: Icons.notifications_none_outlined,
-                        onTap: () => context.push('/alerts'),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 24),
-                Text('Today', style: PmText.subtitle),
-                const SizedBox(height: 12),
+                if (attention.isEmpty)
+                  const PmBanner(
+                    tone: PmTone.success,
+                    title: 'Nothing needs a look',
+                    message:
+                        'Coasters are online, no bottle is low and there are no alerts.',
+                  )
+                else ...[
+                  const PmSectionHeader('Needs a look'),
+                  PmListGroup(children: attention),
+                ],
+                const SizedBox(height: PmSpace.s4),
+                const PmSectionHeader('Today'),
                 Row(
                   children: [
                     Expanded(
@@ -189,38 +146,50 @@ class DashboardScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Recent activity', style: PmText.subtitle),
-                    TextButton(
-                      onPressed: () => context.push('/pours'),
-                      child: const Text('See all'),
-                    ),
-                  ],
+                const SizedBox(height: PmSpace.s4),
+                PmSectionHeader(
+                  'Recent pours',
+                  actionLabel: 'See all',
+                  onAction: () => context.push('/pours'),
                 ),
-                SizedBox(height: 8),
                 if (summary.recentPours.isEmpty)
-                  Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text('No pours yet today',
-                          style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: PmSpace.s4),
+                    child: Text('No pours yet today.',
+                        style:
+                            PmText.body.copyWith(color: context.pm.inkMuted)),
                   )
                 else
-                  ...summary.recentPours.take(4).map(
-                        (pour) => _ActivityTile(data: pour),
-                      ),
+                  PmListGroup(children: [
+                    for (final pour in summary.recentPours.take(5))
+                      _ActivityTile(data: pour),
+                  ]),
                 if (summary.topProducts.isNotEmpty) ...[
-                  SizedBox(height: 24),
-                  Text('Top products today', style: PmText.subtitle),
-                  const SizedBox(height: 12),
-                  ...summary.topProducts.take(4).map(
-                        (product) => _TopProductTile(product: product, currency: currencyCode),
-                      ),
+                  const SizedBox(height: PmSpace.s4),
+                  const PmSectionHeader('Top products today'),
+                  PmListGroup(children: [
+                    for (final product in summary.topProducts.take(5))
+                      _TopProductTile(product: product, currency: currencyCode),
+                  ]),
                 ],
+                const SizedBox(height: PmSpace.s4),
+                Wrap(spacing: PmSpace.s2, runSpacing: PmSpace.s2, children: [
+                  ActionChip(
+                    avatar: const Icon(Icons.add_box_outlined, size: 18),
+                    label: const Text('Receive stock'),
+                    onPressed: () => context.push('/inventory/receive-stock'),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.add_circle_outline, size: 18),
+                    label: const Text('Set up a coaster'),
+                    onPressed: () => context.push('/devices/setup'),
+                  ),
+                  ActionChip(
+                    avatar: const Icon(Icons.tune, size: 18),
+                    label: const Text('Alert settings'),
+                    onPressed: () => context.push('/alerts/config'),
+                  ),
+                ]),
               ],
             ),
           );
@@ -235,97 +204,36 @@ class DashboardScreen extends ConsumerWidget {
     final diff = DateTime.now().difference(DateTime.parse(lastSeen));
     return diff.inMinutes < 10;
   }
-
 }
 
-class _AttentionCard extends StatelessWidget {
-  const _AttentionCard({
+class _Attention extends StatelessWidget {
+  const _Attention({
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.color,
+    required this.tone,
     required this.onTap,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
-  final Color color;
+  final PmTone tone;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    final t = context.pm.tone(tone);
+    return PmListRow(
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: t.tint, shape: BoxShape.circle),
+        child: Icon(icon, color: t.strong, size: PmSize.iconSm),
+      ),
+      title: title,
+      subtitle: subtitle,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Ink(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: context.pm.surface,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: color.withAlpha(20),
-              child: Icon(icon, color: color),
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title,
-                      style: PmText.body
-                          .copyWith(fontWeight: FontWeight.w700)),
-                  SizedBox(height: 4),
-                  Text(subtitle, style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: context.pm.inkMuted),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 84,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Ink(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: context.pm.surface,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: context.pm.actionStrong),
-              SizedBox(height: 10),
-              Text(label, style: PmText.body, maxLines: 2),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -342,36 +250,12 @@ class _ActivityTile extends StatelessWidget {
     final venue = data['venueName'] as String? ?? '';
     final time = data['timestamp'] as String?;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.pm.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: context.pm.actionTint,
-            child:
-                Icon(Icons.local_drink_outlined, color: context.pm.actionStrong),
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name,
-                    style: PmText.body
-                        .copyWith(fontWeight: FontWeight.w700)),
-                Text('$venue · ${volume.toStringAsFixed(0)} ml',
-                    style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-              ],
-            ),
-          ),
-          Text(_relativeTime(time), style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-        ],
-      ),
+    return PmListRow(
+      leading: Icon(Icons.local_bar_outlined, color: context.pm.inkMuted),
+      title: name,
+      subtitle: [if (venue.isNotEmpty) venue, PmFormat.ml(volume)].join(' · '),
+      trailing: Text(_relativeTime(time),
+          style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
     );
   }
 
@@ -379,9 +263,9 @@ class _ActivityTile extends StatelessWidget {
     if (value == null) return '—';
     final dt = DateTime.parse(value);
     final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 1) return 'Now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m';
-    if (diff.inHours < 24) return '${diff.inHours}h';
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inHours < 24) return '${diff.inHours} h ago';
     return DateFormat('d MMM').format(dt);
   }
 }
@@ -393,32 +277,10 @@ class _TopProductTile extends StatelessWidget {
   final String? currency;
 
   @override
-  Widget build(BuildContext context) {
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: context.pm.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(product.name,
-                    style: PmText.body
-                        .copyWith(fontWeight: FontWeight.w700)),
-                Text('${product.pourCount} shots today',
-                    style: PmText.bodySm.copyWith(color: context.pm.inkMuted)),
-              ],
-            ),
-          ),
-          Text(formatMoney(product.revenue, currency), style: PmText.metricSm),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PmListRow(
+        title: product.name,
+        subtitle:
+            '${product.pourCount} ${product.pourCount == 1 ? 'shot' : 'shots'} today',
+        trailing: PmRowValue(formatMoney(product.revenue, currency)),
+      );
 }
