@@ -73,7 +73,12 @@ lib/
     ├── stocktaking/     Shifts home, count screen, review, sealed count sheet
     │   ├── data/        StocktakeRepository, OfflineCountSync
     │   ├── domain/      CountEntry, CountSession, ShiftDetail (typed models)
-    │   └── presentation/ + widgets/count_row.dart
+    │   └── presentation/
+    │       ├── shift_detail_screen.dart   core state: loading, polling, helpers
+    │       ├── shift_detail/              part files, one concern each:
+    │       │     sealed_actions, count_actions, shift_actions,
+    │       │     count_view, count_dock, shift_summary
+    │       └── widgets/count_row.dart
     ├── scales/          Bluetooth scale controller and the scale dock
     ├── inventory/       Stock (products, bottles), product and bottle detail
     ├── receiving/       Receive stock, deliveries, QR labels, RFID tags
@@ -94,7 +99,9 @@ The full system (tokens, components, screens and rules) lives in the
   or fonts in `lib/features`; `test/design_system_test.dart` checks contrast
   for every text/ground pair in both themes.
 - **Type comes from `PmText`**: DM Sans for the interface, Space Grotesk
-  (tabular figures) for numbers, Cormorant Garamond for brand moments.
+  (tabular figures) for numbers, Cormorant Garamond for brand moments. The
+  fonts are bundled in `assets/fonts` (SIL Open Font License, shown on the
+  licence page), so text is right on first launch with no signal.
 - **Numbers go through `PmFormat`**: whole millilitres and grams.
 - **One primary action per screen**, on the dark dock (`PmHero`,
   `PmScaleDock`, `PmActionBar`) where the thumb reaches.

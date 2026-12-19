@@ -52,6 +52,13 @@ class AppTheme {
     );
     final text = PmText.textTheme(c.ink);
     final mdShape = RoundedRectangleBorder(borderRadius: PmRadius.mdAll);
+    // Amber buttons on a light surface carry an action-strong edge; disabled
+    // ones drop to the plain border so they do not look half-active.
+    final actionEdge = WidgetStateProperty.resolveWith<BorderSide?>((states) =>
+        BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? c.border
+                : c.actionStrong));
     final primaryStyle = FilledButton.styleFrom(
       backgroundColor: c.action,
       foregroundColor: c.onAction,
@@ -59,10 +66,10 @@ class AppTheme {
       disabledForegroundColor: c.inkMuted,
       minimumSize: const Size(64, PmSize.control),
       padding: const EdgeInsets.symmetric(horizontal: PmSpace.s5),
-      shape: mdShape.copyWith(side: BorderSide(color: c.actionStrong)),
+      shape: mdShape,
       textStyle: PmText.button,
       elevation: 0,
-    );
+    ).copyWith(side: actionEdge);
     OutlineInputBorder field(Color color, [double width = 1]) =>
         OutlineInputBorder(
           borderRadius: PmRadius.mdAll,
@@ -144,10 +151,10 @@ class AppTheme {
           disabledBackgroundColor: c.surfaceSunken,
           disabledForegroundColor: c.inkMuted,
           minimumSize: const Size(double.infinity, PmSize.control),
-          shape: mdShape.copyWith(side: BorderSide(color: c.actionStrong)),
+          shape: mdShape,
           textStyle: PmText.button,
           elevation: 0,
-        ),
+        ).copyWith(side: actionEdge),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
